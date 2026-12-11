@@ -34,11 +34,14 @@ import {
 import { initializeDesktopUpdater, type DesktopUpdaterController } from "./runtime/updater";
 import { createDesktopLogBundle } from "./runtime/logBundle";
 import { createOnboardingTipStore } from "./runtime/preferences/onboardingTips";
+import { createDesktopLocalePreference } from "./runtime/locale";
 
 const APP_USER_MODEL_ID = "com.ai-novel.desktop";
 const MAIN_WINDOW_BACKGROUND = "#08101f";
 const BOOTSTRAP_CHANNEL = "desktop:bootstrap-state-changed";
 const UPDATER_CHANNEL = "desktop:updater-state-changed";
+const desktopLocale = createDesktopLocalePreference(resolveDesktopAppDataDir());
+const nativeText = desktopLocale.text;
 
 let mainWindow: BrowserWindow | null = null;
 let splashWindow: BrowserWindow | null = null;
@@ -120,10 +123,10 @@ function updateBootstrapProgress(): void {
     setBootstrapSnapshot(createBootstrapSnapshot({
       state: "starting-server",
       stage: "server-starting",
-      title: resolveServerMode(app.isPackaged) === "external" ? "正在连接写作服务" : "正在启动本地写作引擎",
-      detail: resolveServerMode(app.isPackaged) === "external"
-        ? "正在连接配置的服务地址，请保持 Web 服务或 SSH 通道运行。"
-        : "正在启动本地服务，并准备用户数据目录。",
+      title: resolveServerMode(app.isPackaged) === "external" ? "正在连接写作服务" : nativeText("startingEngine"),
+      detail: rendererReady
+        ? nativeText("waitingForEngine")
+        : nativeText("preparingData"),
     }));
     return;
   }
@@ -132,8 +135,8 @@ function updateBootstrapProgress(): void {
     setBootstrapSnapshot(createBootstrapSnapshot({
       state: "loading-ui",
       stage: "server-healthy",
-      title: "正在加载桌面工作区",
-      detail: "写作服务连接成功，正在加载工作区。",
+      title: nativeText("loadingWorkspace"),
+      detail: nativeText("loadingWorkspaceDetail"),
     }));
     return;
   }
@@ -141,8 +144,8 @@ function updateBootstrapProgress(): void {
   setBootstrapSnapshot(createBootstrapSnapshot({
     state: "ready",
     stage: "main-window-shown",
-    title: "桌面工作区已就绪",
-    detail: "写作服务与工作区已就绪，可以开始创作。",
+    title: nativeText("workspaceReady"),
+    detail: nativeText("workspaceReadyDetail"),
     canRetry: false,
   }));
   maybeScheduleUpdateCheck();
@@ -174,6 +177,7 @@ function createMainWindow(port: number): BrowserWindow {
     updateChannel: resolveDesktopUpdateChannel(),
   });
   runtimeConfig.accessToken = configureDesktopAccessToken(app.isPackaged);
+  runtimeConfig.uiLocale = desktopLocale.get();
   process.env.AI_NOVEL_DESKTOP_RUNTIME = JSON.stringify(runtimeConfig);
   const windowIcon = resolveDesktopWindowIcon();
 
@@ -237,14 +241,14 @@ function createSplashHtml(): string {
   `;
 
   return `<!DOCTYPE html>
-  <html lang="zh-CN">
+  <html lang="${desktopLocale.get()}">
     <head>
       <meta charset="UTF-8" />
       <meta
         http-equiv="Content-Security-Policy"
         content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"
       />
-      <title>AI 小说创作工作台</title>
+      <title>${nativeText("appTitle")}</title>
       <style>
         :root {
           color-scheme: dark;
@@ -317,8 +321,8 @@ function createSplashHtml(): string {
     <body>
       <main class="panel">
         ${brandMark}
-        <div class="title">AI 小说创作工作台</div>
-        <p class="subtitle">${resolveServerMode(app.isPackaged) === "external" ? "正在连接写作服务，请保持 Web 服务或 SSH 通道运行。" : "Biz Novel Studio 正在准备本地写作引擎。"}</p>
+        <div class="title">${nativeText("appTitle")}</div>
+        <p class="subtitle">${resolveServerMode(app.isPackaged) === "external" ? "正在连接写作服务，请保持 Web 服务或 SSH 通道运行。" : "${nativeText("splashDescription")}"}</p>
         <div class="meter"><span></span></div>
       </main>
     </body>
@@ -353,8 +357,8 @@ async function bootstrapDesktopApp(): Promise<void> {
   setBootstrapSnapshot(createBootstrapSnapshot({
     state: "launching",
     stage: "app-ready",
-    title: "正在启动桌面工作区",
-    detail: "正在打开写作窗口。",
+    title: nativeText("startingWorkspace"),
+    detail: nativeText("openingWorkspace"),
     canRetry: false,
   }));
 
@@ -363,8 +367,8 @@ async function bootstrapDesktopApp(): Promise<void> {
   setBootstrapSnapshot(createBootstrapSnapshot({
     state: "launching",
     stage: "splash-shown",
-    title: "正在准备工作区",
-    detail: "正在准备写作窗口与服务连接。",
+    title: nativeText("startupVisible"),
+    detail: nativeText("preparingResources"),
     canRetry: false,
   }));
   initializeDesktopUpdaterController();
@@ -376,8 +380,8 @@ async function bootstrapDesktopApp(): Promise<void> {
     setBootstrapSnapshot(createBootstrapSnapshot({
       state: "launching",
       stage: "splash-shown",
-      title: "正在导入旧版本地数据",
-      detail: "正在把你选择的旧 web 本地数据库接管到桌面版数据目录。",
+      title: nativeText("importingData"),
+      detail: nativeText("importingDataDetail"),
       canRetry: false,
     }));
     importLegacyDatabaseFromPath(pendingImportPath);
@@ -425,10 +429,10 @@ async function showBootstrapFailureDialog(error: unknown): Promise<void> {
   const errorMessage = error instanceof Error ? error.message : String(error);
   const result = await dialog.showMessageBox({
     type: "error",
-    title: "AI 小说创作工作台启动失败",
-    message: "桌面应用未能完成初始化。",
-    detail: `${errorMessage}\n\n日志目录:\n${logDir}\n\n日志文件:\n${logFilePath}`,
-    buttons: ["打开日志目录", "复制日志路径", "退出"],
+    title: nativeText("failureTitle"),
+    message: nativeText("failureMessage"),
+    detail: nativeText("failureDetail", {error: errorMessage, logDir, logFile: logFilePath}),
+    buttons: [nativeText("openLogs"), nativeText("copyLogPath"), nativeText("exit")],
     defaultId: 0,
     cancelId: 2,
     noLink: true,
@@ -450,6 +454,10 @@ function registerDesktopIpcHandlers(): void {
   );
   ipcMain.handle("desktop:get-dismissed-onboarding-tips", () => onboardingTips.read());
   ipcMain.handle("desktop:dismiss-onboarding-tip", (_event, storageKey: unknown) => onboardingTips.dismiss(storageKey));
+  ipcMain.on("desktop:get-ui-locale", (event: unknown) => {
+    (event as { returnValue: unknown }).returnValue = desktopLocale.get();
+  });
+  ipcMain.handle("desktop:set-ui-locale", (_event, locale: unknown) => desktopLocale.set(locale));
   ipcMain.handle("desktop:get-bootstrap-snapshot", () => desktopBootstrapStore.getSnapshot());
   ipcMain.handle("desktop:get-updater-snapshot", () => desktopUpdaterStore.getSnapshot());
   ipcMain.handle("desktop:get-data-import-snapshot", () => getDesktopDataImportSnapshot());
@@ -470,9 +478,9 @@ function registerDesktopIpcHandlers(): void {
   ipcMain.handle("desktop:bundle-logs", async () => {
     const suggestedName = `Biz-Novel-Studio-logs-${new Date().toISOString().replace(/[:.]/g, "-")}.zip`;
     const result = await dialog.showSaveDialog({
-      title: "保存桌面日志包",
+      title: nativeText("saveLogBundle"),
       defaultPath: path.join(app.getPath("downloads"), suggestedName),
-      filters: [{ name: "日志压缩包", extensions: ["zip"] }],
+      filters: [{ name: nativeText("logArchive"), extensions: ["zip"] }],
     });
     if (result.canceled || !result.filePath) return null;
     const bootstrap = desktopBootstrapStore.getSnapshot();
@@ -511,12 +519,12 @@ function registerDesktopIpcHandlers(): void {
     if (!sourcePath) {
       const importSnapshot = getDesktopDataImportSnapshot();
       const dialogResult = await dialog.showOpenDialog({
-        title: "Select the old web database",
-        buttonLabel: "Import this database",
+        title: nativeText("selectDatabase"),
+        buttonLabel: nativeText("importDatabase"),
         defaultPath: suggestedSourcePath ?? path.dirname(importSnapshot.currentDatabasePath),
         filters: [
-          { name: "SQLite databases", extensions: ["db", "sqlite", "sqlite3"] },
-          { name: "All files", extensions: ["*"] },
+          { name: nativeText("sqliteDatabases"), extensions: ["db", "sqlite", "sqlite3"] },
+          { name: nativeText("allFiles"), extensions: ["*"] },
         ],
         properties: ["openFile"],
       });
@@ -534,18 +542,10 @@ function registerDesktopIpcHandlers(): void {
     const importSnapshot = getDesktopDataImportSnapshot();
     const confirmation = await dialog.showMessageBox({
       type: "warning",
-      title: "Import old local data",
-      message: "Import the selected web database into the desktop app?",
-      detail: [
-        "Before importing, close the old web/dev app so the source SQLite file is not still being written.",
-        "",
-        "The desktop app will restart once to finish the import.",
-        "",
-        `Import from: ${sourcePath}`,
-        `Desktop database: ${importSnapshot.currentDatabasePath}`,
-        `Backup directory: ${importSnapshot.backupDirectory}`,
-      ].join("\n"),
-      buttons: ["Import and restart", "Cancel"],
+      title: nativeText("importTitle"),
+      message: nativeText("importMessage"),
+      detail: nativeText("importDetail", {sourcePath, databasePath: importSnapshot.currentDatabasePath, backupDirectory: importSnapshot.backupDirectory}),
+      buttons: [nativeText("importAndRestart"), nativeText("cancel")],
       defaultId: 0,
       cancelId: 1,
       noLink: true,
@@ -607,7 +607,7 @@ async function handleBootstrapFailure(error: unknown): Promise<void> {
   setBootstrapSnapshot(createBootstrapSnapshot({
     state: "error",
     stage: "error",
-    title: "桌面启动失败",
+    title: nativeText("startupFailed"),
     detail: errorMessage,
   }));
 

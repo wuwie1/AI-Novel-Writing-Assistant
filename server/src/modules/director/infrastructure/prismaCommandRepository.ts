@@ -1,5 +1,4 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
-import type {RunOpenBoundary} from "./prismaRunRepository";
 import { prisma } from "../../../db/prisma";
 import {
   applyEvent,
@@ -18,6 +17,9 @@ import type {
 import {commitGateResolution, type ArtifactEditReader} from "./commands/gateResolution";
 import {assertFailedGenerationRecovery, commitExplicitResume, type BusinessResume} from "./commands/resumeRun";
 import {ActiveRunConflictError, InvalidDirectorCommandError, assertCommandReplay} from "../application/commandService";
+import {findActiveRunIdForEpoch, readContractExecutionEpoch, retireStaleEpochActiveRuns} from "./execution/runEpoch";
+import type {RunWriteBoundary} from "./execution/runWriteBoundary";
+import type {RunOpenBoundary} from "./prismaRunRepository";
 
 function parseJson<T>(value: string | null): T | null {
   return value ? JSON.parse(value) as T : null;
@@ -109,7 +111,9 @@ async function createQueuedRun(tx:Prisma.TransactionClient, input:Pick<CommandOp
 }
 
 export class PrismaCommandRepository implements CommandRepository {
-  constructor(private readonly db: PrismaClient = prisma, private readonly options: {beforeOpen?: RunOpenBoundary; readEditedArtifact?: ArtifactEditReader; resumeBusiness?: BusinessResume; cancelBusiness?: BusinessResume;
+  constructor(private readonly db: PrismaClient = prisma, private readonly options: {readEditedArtifact?: ArtifactEditReader; resumeBusiness?: BusinessResume; cancelBusiness?: BusinessResume;
+    beforeOpen?: RunOpenBoundary;
+    assertWritable?: RunWriteBoundary;
     beforeRetry?: (contract: RunContract, tx: Prisma.TransactionClient) => Promise<void>} = {}) {}
 
   async find(idempotencyKey: string): Promise<DirectorCommandRecord | null> {
@@ -125,12 +129,20 @@ export class PrismaCommandRepository implements CommandRepository {
         if (!controlRow) throw new Error(`director command run not found: ${existing.runId}`);
         return { runId: existing.runId, control: controlFromRow(controlRow), commandId: existing.id, replayed: true };
       }
-      const epoch = await this.options.beforeOpen?.(input.contract.novelId, tx);
-      if (input.contract.executionEpoch !== undefined && epoch !== undefined && input.contract.executionEpoch !== epoch) {
+      const directorEpoch = this.options.beforeOpen
+        ? await this.options.beforeOpen(input.contract.novelId, tx, input.contract)
+        : (await tx.novel.findUnique({ where: { id: input.contract.novelId }, select: { directorEpoch: true } }))?.directorEpoch ?? 0;
+      if (input.contract.executionEpoch !== undefined && input.contract.executionEpoch !== directorEpoch) {
         throw new InvalidDirectorCommandError("本书导演设置已变化，请重新开始创作。");
       }
-      const contract = epoch === undefined ? input.contract : { ...input.contract, executionEpoch: epoch };
-      const control = await createQueuedRun(tx, { contract, initialArtifacts: input.initialArtifacts });
+      await this.options.assertWritable?.(input.contract.novelId, tx);
+      await retireStaleEpochActiveRuns(tx, input.contract.novelId, directorEpoch);
+      const activeRunId = await findActiveRunIdForEpoch(tx, input.contract.novelId, directorEpoch);
+      if (activeRunId) throw new ActiveRunConflictError(activeRunId);
+      const stampedContract = this.options.beforeOpen || directorEpoch > 0
+        ? { ...input.contract, executionEpoch: directorEpoch }
+        : input.contract;
+      const control = await createQueuedRun(tx, { ...input, contract: stampedContract });
       const result = commandResult(input.runId, control, input.id);
       await tx.directorNextCommand.create({
         data: {
@@ -167,12 +179,13 @@ export class PrismaCommandRepository implements CommandRepository {
       if (input.successor) {
         const successor = input.successor.contract;
         if (input.event.type !== "resolve_gate" || !input.gateResolution?.proseReview?.nextRange || successor.novelId !== row.novelId ||
-          !this.options.beforeOpen || await this.options.beforeOpen(row.novelId,tx) !== successor.executionEpoch) {
+          !this.options.beforeOpen || await this.options.beforeOpen(row.novelId, tx, successor) !== successor.executionEpoch) {
           throw new InvalidDirectorCommandError("续写授权有变化，请重新核对下一批。");
         }
-        const other = await tx.directorNextRunControl.findFirst({where:{novelId:row.novelId,runId:{not:input.runId},
-          status:{in:["queued","running","waiting_gate","paused"]}}});
-        if (other) throw new ActiveRunConflictError(other.runId);
+        const successorEpoch = successor.executionEpoch ?? 0;
+        await retireStaleEpochActiveRuns(tx, row.novelId, successorEpoch);
+        const otherRunId = await findActiveRunIdForEpoch(tx, row.novelId, successorEpoch, input.runId);
+        if (otherRunId) throw new ActiveRunConflictError(otherRunId);
         next = applyEvent(next,{type:"complete"});
       }
       if (input.event.type === "cancel" && this.options.cancelBusiness) {
@@ -188,8 +201,10 @@ export class PrismaCommandRepository implements CommandRepository {
         await commitExplicitResume(tx, JSON.parse(run.contractJson) as RunContract, input.id, this.options.resumeBusiness, input.chapterBudget, input.resolveUnknownClaims);
         // Business recovery locks the novel before a terminal run becomes active again.
         if (input.event.type === "recover_failed_step") {
-          const active = await tx.directorNextRunControl.findFirst({where: {novelId: row.novelId, runId: {not: input.runId}, status: {in: ["queued", "running", "waiting_gate", "paused"]}}});
-          if (active) throw new ActiveRunConflictError(active.runId);
+          const runEpoch = readContractExecutionEpoch(run.contractJson);
+          if (runEpoch >= 0) await retireStaleEpochActiveRuns(tx, row.novelId, runEpoch);
+          const activeRunId = await findActiveRunIdForEpoch(tx, row.novelId, runEpoch >= 0 ? runEpoch : undefined, input.runId);
+          if (activeRunId) throw new ActiveRunConflictError(activeRunId);
         }
       }
       let approvedChapterFingerprint: string | undefined;
@@ -229,7 +244,7 @@ export class PrismaCommandRepository implements CommandRepository {
     return this.db.$transaction(async (tx) => {
       const existing = await tx.directorNextCommand.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
       if (existing) return this.replay(tx, existing);
-      await this.options.beforeOpen?.(input.newContract.novelId, tx);
+      await this.options.beforeOpen?.(input.newContract.novelId, tx, input.newContract);
       const oldRow = await tx.directorNextRunControl.findUnique({ where: { runId: input.oldRunId } });
       if (!oldRow) throw new Error(`director next run control not found: ${input.oldRunId}`);
       const oldControl = controlFromRow(oldRow);

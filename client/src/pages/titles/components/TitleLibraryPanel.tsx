@@ -1,3 +1,6 @@
+import { formatNumber, getLocale } from "@/i18n";
+import UiText from "@/components/i18n/LocalizedText";
+import { i18n as uiI18n, useTranslation as useUiTranslation, toUiText as uiTextValue } from "@/i18n";
 import { EntityList, DirectoryRows, useRouteFields, useDirectorySelection } from "@/platform";
 import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -18,6 +21,7 @@ const controlClassName = "h-11 rounded-lg border-0 bg-muted/35 ring-1 ring-trans
 const selectClassName = "w-full rounded-lg border-0 bg-muted/35 px-3 py-2.5 text-sm outline-none ring-1 ring-transparent transition hover:bg-muted/50 focus:bg-background focus:ring-2 focus:ring-primary/25";
 
 export default function TitleLibraryPanel({ genreOptions }: TitleLibraryPanelProps) {
+  useUiTranslation("titles");
   const queryClient = useQueryClient();
   const [route, update] = useRouteFields();
   const search = route.get("q") ?? "";
@@ -47,7 +51,7 @@ export default function TitleLibraryPanel({ genreOptions }: TitleLibraryPanelPro
     mutationFn: (id: string) => deleteTitleLibraryEntry(id),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.titles.all });
-      toast.success("标题已删除。");
+      toast.success(uiI18n.t("presentation.titleDeleted", {ns: "titles"}));
     },
   });
 
@@ -55,13 +59,13 @@ export default function TitleLibraryPanel({ genreOptions }: TitleLibraryPanelPro
     mutationFn: (id: string) => markTitleLibraryUsed(id),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.titles.all });
-      toast.success("标题使用次数已更新。");
+      toast.success(uiI18n.t("presentation.titleUsageCountUpdated", {ns: "titles"}));
     },
   });
 
   const handleCopy = async (title: string) => {
     await navigator.clipboard.writeText(title);
-    toast.success("标题已复制到剪贴板。");
+    toast.success(uiI18n.t("presentation.titleCopiedToTheClipboard", {ns: "titles"}));
   };
 
   const rows = libraryQuery.data?.data?.items ?? [];
@@ -71,22 +75,22 @@ export default function TitleLibraryPanel({ genreOptions }: TitleLibraryPanelPro
   const tools = (
       <div className="grid gap-3 rounded-2xl bg-muted/20 p-4 md:grid-cols-[minmax(0,1fr)_220px_180px]">
         <label className="space-y-2 text-sm">
-          <span className="font-medium text-foreground">搜索</span>
+          <span className="font-medium text-foreground">{uiI18n.t("search", {ns: "titles"})}</span>
           <Input
             value={search}
             onChange={(event) => filter("q", event.target.value)}
-            placeholder="匹配标题、说明或关键词"
+            placeholder={uiI18n.t("searchTitlesDescriptionsOrKeywords", {ns: "titles"})}
             className={controlClassName}
           />
         </label>
         <label className="space-y-2 text-sm">
-          <span className="font-medium text-foreground">类型</span>
+          <span className="font-medium text-foreground">{uiI18n.t("typeFilterLabel", {ns: "titles"})}</span>
           <SelectControl
             className={selectClassName}
             value={genreId}
             onChange={(event) => filter("genreId", event.target.value)}
           >
-            <option value="">全部类型</option>
+            <option value="">{uiI18n.t("allGenres", {ns: "titles"})}</option>
             {genreOptions.map((option) => (
               <option key={option.id} value={option.id}>
                 {option.path}
@@ -95,62 +99,52 @@ export default function TitleLibraryPanel({ genreOptions }: TitleLibraryPanelPro
           </SelectControl>
         </label>
         <label className="space-y-2 text-sm">
-          <span className="font-medium text-foreground">排序</span>
+          <span className="font-medium text-foreground">{uiI18n.t("sort", {ns: "titles"})}</span>
           <SelectControl
             className={selectClassName}
             value={sort}
             onChange={(event) => filter("sort", event.target.value)}
           >
-            <option value="newest">最新加入</option>
-            <option value="hot">使用次数</option>
-            <option value="clickRate">点击潜力</option>
+            <option value="newest">{uiI18n.t("recentlyAdded", {ns: "titles"})}</option>
+            <option value="hot">{uiI18n.t("usageCount", {ns: "titles"})}</option>
+            <option value="clickRate">{uiI18n.t("clickPotential", {ns: "titles"})}</option>
           </SelectControl>
         </label>
       </div>
   );
   const pager = <>      {pagination && pagination.totalPages > 1 ? (
         <div className="flex items-center justify-between border-t border-border/60 pt-4 text-sm">
-          <div className="text-muted-foreground">
-            第 {pagination.page} / {pagination.totalPages} 页，共 {pagination.total} 条
-          </div>
+          <div className="text-muted-foreground"><UiText namespace="titles" messageKey="pageOfEntries" values={{page: (pagination.page), totalPages: (pagination.totalPages), total: (pagination.total)}} /></div>
           <div className="flex items-center gap-2">
-            <Button type="button" variant="outline" size="sm" disabled={page <= 1} onClick={() => update({page: String(page - 1)})}>
-              上一页
-            </Button>
+            <Button type="button" variant="outline" size="sm" disabled={page <= 1} onClick={() => update({page: String(page - 1)})}>{uiI18n.t("previous", {ns: "characterRename"})}</Button>
             <Button
               type="button"
               variant="outline"
               size="sm"
               disabled={page >= pagination.totalPages}
               onClick={() => update({page: String(page + 1)})}
-            >
-              下一页
-            </Button>
+            >{uiI18n.t("next", {ns: "characterRename"})}</Button>
           </div>
         </div>
       ) : null}</>;
   return (
     <div className="space-y-5">
-      <EntityList collection="title-library" title="标题库" selection={directory.selection} inline={tools} tools={tools}>
-        {libraryQuery.isLoading ? <p>正在读取标题…</p> : libraryQuery.isError ? <button onClick={() => void libraryQuery.refetch()}>重新读取标题</button>
-          : rows.length ? <DirectoryRows {...directory} rows={rows.map(row => ({id: row.id, label: row.title, description: row.genre?.name}))}/> : <p>当前筛选下没有标题。</p>}
+      <EntityList collection="title-library" title={uiI18n.t("titleLibrary", {ns: "titles"})} selection={directory.selection} inline={tools} tools={tools}>
+        {libraryQuery.isLoading ? <p>{uiI18n.t("loadingTitle", {ns: "workspace"})}</p> : libraryQuery.isError ? <button onClick={() => void libraryQuery.refetch()}>{uiI18n.t("reloadTitle", {ns: "workspace"})}</button>
+          : rows.length ? <DirectoryRows {...directory} rows={rows.map(row => ({id: row.id, label: row.title, description: row.genre?.name}))}/> : <p>{uiI18n.t("noTitles", {ns: "workspace"})}</p>}
         {pager}
       </EntityList>
-      {directory.host && directory.selection && !libraryQuery.isFetching && !rows.some(row => row.id === directory.selection) && <p>当前页没有这个标题。 <button onClick={directory.onClear}>返回列表</button></p>}
+      {directory.host && directory.selection && !libraryQuery.isFetching && !rows.some(row => row.id === directory.selection) && <p>{(uiI18n.t("titleOutsidePage", {ns: "workspace"}) + " ")}<button onClick={directory.onClear}>{uiI18n.t("currentBackToTheList", {ns: "outlines"})}</button></p>}
 
 
       {libraryQuery.isLoading ? (
-        <div className="py-10 text-center text-sm text-muted-foreground">
-          正在加载标题库...
-        </div>
+        <div className="py-10 text-center text-sm text-muted-foreground">{uiI18n.t("loadingTheTitleLibrary", {ns: "titles"})}</div>
       ) : null}
 
       {!libraryQuery.isLoading && rows.length === 0 ? (
         <div className="py-10 text-center">
-          <div className="text-sm font-medium text-foreground">标题库还是空的</div>
-          <div className="mt-1 text-sm text-muted-foreground">
-            先去标题工坊生成一批候选，再把值得复用的标题沉淀进来。
-          </div>
+          <div className="text-sm font-medium text-foreground">{uiI18n.t("yourTitleLibraryIsEmpty", {ns: "titles"})}</div>
+          <div className="mt-1 text-sm text-muted-foreground">{uiI18n.t("generateCandidatesInTheTitleWorkshopThenSaveThe", {ns: "titles"})}</div>
         </div>
       ) : null}
 
@@ -161,12 +155,10 @@ export default function TitleLibraryPanel({ genreOptions }: TitleLibraryPanelPro
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                   <div className="flex flex-wrap gap-x-2 gap-y-1">
                   {entry.genre?.name ? <span>{entry.genre.name}</span> : null}
-                  <span>使用 {entry.usedCount}</span>
-                  <span>{new Date(entry.createdAt).toLocaleDateString("zh-CN")}</span>
+                  <span><UiText namespace="titles" messageKey="presentation.usageCount" count={entry.usedCount} values={{quantity:formatNumber(entry.usedCount)}} /></span>
+                  <span>{new Date(entry.createdAt).toLocaleDateString(getLocale())}</span>
                   </div>
-                  <span className="rounded-full bg-muted/60 px-2.5 py-1 font-medium tabular-nums text-foreground">
-                    潜力 {typeof entry.clickRate === "number" ? entry.clickRate : "-"}
-                  </span>
+                  <span className="rounded-full bg-muted/60 px-2.5 py-1 font-medium tabular-nums text-foreground"><UiText namespace="titles" messageKey="potential" values={{value1: (typeof entry.clickRate === "number" ? entry.clickRate : "-")}} /></span>
                 </div>
                 <div className="pt-2 text-xl font-semibold leading-8 tracking-normal text-foreground">{entry.title}</div>
                 {entry.description ? (
@@ -182,8 +174,7 @@ export default function TitleLibraryPanel({ genreOptions }: TitleLibraryPanelPro
               <div className="mt-auto flex flex-wrap items-center gap-2 pt-5">
                 <Button type="button" size="sm" className="gap-1.5 rounded-full" onClick={() => void handleCopy(entry.title)}>
                   <Copy className="h-3.5 w-3.5" />
-                  复制
-                </Button>
+                  {uiI18n.t("copy", {ns: "titles"})}</Button>
                 <Button
                   type="button"
                   size="sm"
@@ -193,7 +184,7 @@ export default function TitleLibraryPanel({ genreOptions }: TitleLibraryPanelPro
                   onClick={() => markUsedMutation.mutate(entry.id)}
                 >
                   <Check className="h-3.5 w-3.5" />
-                  {markUsedMutation.isPending && markUsedMutation.variables === entry.id ? "更新中" : "采用"}
+                  {markUsedMutation.isPending && markUsedMutation.variables === entry.id ? uiI18n.t("updating", {ns: "titles"}) : uiI18n.t("use", {ns: "titles"})}
                 </Button>
                 <Button
                   type="button"
@@ -202,14 +193,14 @@ export default function TitleLibraryPanel({ genreOptions }: TitleLibraryPanelPro
                   className="gap-1.5 rounded-full text-muted-foreground hover:text-destructive"
                   disabled={deleteMutation.isPending && deleteMutation.variables === entry.id}
                   onClick={() => {
-                    const confirmed = window.confirm(`确认删除标题「${entry.title}」？`);
+                    const confirmed = window.confirm(uiI18n.t("presentation.deleteTitleConfirmation",{ns:"titles",title:entry.title}));
                     if (confirmed) {
                       deleteMutation.mutate(entry.id);
                     }
                   }}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                  {deleteMutation.isPending && deleteMutation.variables === entry.id ? "删除中" : "删除"}
+                  {deleteMutation.isPending && deleteMutation.variables === entry.id ? uiI18n.t("deleting", {ns: "titles"}) : uiI18n.t("delete", {ns: "titles"})}
                 </Button>
               </div>
           </article>

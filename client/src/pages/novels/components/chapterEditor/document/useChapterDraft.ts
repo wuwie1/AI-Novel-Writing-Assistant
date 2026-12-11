@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useClientPlatform } from "@/platform";
 import { normalizeChapterText } from "@ai-novel/shared/types/chapterEditor/document";
+import { scopedBrowserKey } from "@/lib/demoSession";
 import { acknowledgeChapterSave, receiveChapter, restoreChapterDraft, type ChapterDraft } from "./draftState";
 
 /** Mounted once per chapter. Tab-scoped drafts survive refresh and in-app navigation. */
@@ -10,7 +11,7 @@ export function useChapterDraft(input: {
   busy: boolean;
 }) {
   const { draftStorage } = useClientPlatform();
-  const storageKey = `ai-novel:chapter-draft:v1:${input.novelId}:${input.chapter?.id}`;
+  const storageKey = scopedBrowserKey(`ai-novel:chapter-draft:v1:${input.novelId}:${input.chapter?.id}`);
   const incoming = { content: normalizeChapterText(input.chapter?.content), updatedAt: input.chapter?.updatedAt ?? "" };
   const [restored, setRestored] = useState(false);
   const [storageError, setStorageError] = useState(false);

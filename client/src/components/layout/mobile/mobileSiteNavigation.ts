@@ -1,3 +1,5 @@
+import { i18n } from "../../../i18n/index.ts";
+
 export type MobilePrimaryNavKey = "home" | "novels" | "creation" | "tasks" | "more";
 
 export interface MobileNavItem {
@@ -8,6 +10,7 @@ export interface MobileNavItem {
 }
 
 export interface MobileNavGroup {
+  key: "creative" | "assets" | "system";
   title: string;
   items: MobileNavItem[];
 }
@@ -28,6 +31,7 @@ export const MOBILE_ROUTE_PATTERNS: MobileRoutePattern[] = [
   { key: "novel-edit", pattern: /^\/novels\/[^/]+\/edit\/?$/, title: "小说工作区", group: "novels" },
   { key: "chapter-edit", pattern: /^\/novels\/[^/]+\/chapters\/[^/]+\/?$/, title: "章节正文", group: "novels" },
   { key: "drama", pattern: /^\/drama\/?$/, title: "短剧", group: "creation" },
+  { key: "opening-chat", pattern: /^\/novels\/opening-chat\/?$/, title: "AI 对话开书", group: "creation" },
   { key: "creative-hub", pattern: /^\/creative-hub\/?$/, title: "创作中枢", group: "creation" },
   { key: "chat-legacy", pattern: /^\/chat-legacy\/?$/, title: "旧版聊天", group: "creation" },
   { key: "book-analysis", pattern: /^\/book-analysis\/?$/, title: "拆书", group: "creation" },
@@ -56,13 +60,14 @@ export const MOBILE_ROUTE_PATTERNS: MobileRoutePattern[] = [
 const primaryNavItems: MobileNavItem[] = [
   { key: "home", label: "首页", to: "/", group: "home" },
   { key: "novels", label: "小说", to: "/novels", group: "novels" },
-  { key: "creation", label: "创作", to: "/creative-hub", group: "creation" },
+  { key: "creation", label: "创作", to: "/novels/opening-chat", group: "creation" },
   { key: "tasks", label: "任务", to: "/tasks", group: "more" },
   { key: "more", label: "更多", to: "", group: "more" },
 ];
 
 const moreNavGroups: MobileNavGroup[] = [
   {
+    key: "creative",
     title: "创作辅助",
     items: [
       { key: "help", label: "创作向导", to: "/help", group: "more" },
@@ -73,6 +78,7 @@ const moreNavGroups: MobileNavGroup[] = [
     ],
   },
   {
+    key: "assets",
     title: "资产库",
     items: [
       { key: "knowledge", label: "知识库", to: "/knowledge", group: "more" },
@@ -85,6 +91,7 @@ const moreNavGroups: MobileNavGroup[] = [
     ],
   },
   {
+    key: "system",
     title: "世界与系统",
     items: [
       { key: "tasks", label: "运行记录", to: "/tasks", group: "more" },
@@ -98,11 +105,11 @@ const moreNavGroups: MobileNavGroup[] = [
 ];
 
 export function getMobilePrimaryNavItems(): MobileNavItem[] {
-  return primaryNavItems;
+  return primaryNavItems.map(item => ({ ...item, label: i18n.t(`completion.mobile.routes.${item.key}`, { ns: "layout", defaultValue: item.label }) }));
 }
 
 export function getMobileMoreNavGroups(): MobileNavGroup[] {
-  return moreNavGroups;
+  return moreNavGroups.map(group => ({ ...group, title: i18n.t(`completion.mobile.groups.${group.key}`, { ns: "layout" }), items: group.items.map(item => ({ ...item, label: i18n.t(`completion.mobile.routes.${item.key}`, { ns: "layout", defaultValue: item.label }) })) }));
 }
 
 export function getMobileRoutePattern(pathname: string): MobileRoutePattern | undefined {
@@ -110,7 +117,8 @@ export function getMobileRoutePattern(pathname: string): MobileRoutePattern | un
 }
 
 export function getMobilePageTitle(pathname: string): string {
-  return getMobileRoutePattern(pathname)?.title ?? "更多功能";
+  const route = getMobileRoutePattern(pathname);
+  return route ? i18n.t(`completion.mobile.routes.${route.key}`, { ns: "layout", defaultValue: route.title }) : i18n.t("completion.mobile.moreTitle", { ns: "layout" });
 }
 
 export function getMobileNavGroupForPath(pathname: string): MobilePrimaryNavKey {

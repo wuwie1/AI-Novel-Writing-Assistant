@@ -1,3 +1,4 @@
+import { normalizeWritingLanguage, type WritingLanguage } from "@ai-novel/shared/types/novel";
 import type {
   AIFreedom,
   EmotionIntensity,
@@ -6,6 +7,7 @@ import type {
   PacePreference,
   ProjectMode,
 } from "@ai-novel/shared/types/novel";
+import { filterAssetTreeByLanguage } from "@ai-novel/shared/types/writingLanguageDefaults";
 import type { LLMProvider } from "@ai-novel/shared/types/llm";
 import type {
   NovelCreateResourceRecommendation,
@@ -20,7 +22,10 @@ import { buildStoryModePromptBlock } from "../storyMode/storyModeProfile";
 import { buildBookFramingSummary } from "./bookFraming";
 
 interface RecommendNovelCreateResourcesInput {
+  writingLanguage?: WritingLanguage;
   marketBriefPrompt?: string;
+  referenceAnalysisPrompt?: string;
+  creativeCarryoverPrompt?: string;
   title?: string;
   description?: string;
   targetAudience?: string;
@@ -184,6 +189,12 @@ function buildUserIntentSummary(
     input.powerSystemPreference ? `战力体系偏好：${input.powerSystemPreference}` : "",
     input.styleTone?.trim() ? `文风关键词：${input.styleTone.trim()}` : "",
     bookFramingSummary ? `书级 framing：\n${bookFramingSummary}` : "",
+    input.creativeCarryoverPrompt?.trim()
+      ? `参考作品创作承接合同（若当前为同题仿写或续写，题材基底与主推进模式必须优先贴合参考作品赛道，不可漂移到无关题材）：\n${truncateText(input.creativeCarryoverPrompt, 1600)}`
+      : "",
+    input.referenceAnalysisPrompt?.trim()
+      ? `参考作品拆书摘录与采用方式：\n${truncateText(input.referenceAnalysisPrompt, 1600)}`
+      : "",
     currentSelectionSummary ? `当前手动选择：\n${currentSelectionSummary}` : "",
   ].filter(Boolean).join("\n");
 }
@@ -193,7 +204,9 @@ export class NovelCreateResourceRecommendationService {
 
   private readonly storyModeService = new StoryModeService();
 
-  private async loadOptions(): Promise<{
+  private async loadOptions(writingLanguage?: WritingLanguage): Promise<{
+    allGenres: FlattenedGenreOption[];
+    allStoryModes: FlattenedStoryModeOption[];
     genres: FlattenedGenreOption[];
     storyModes: FlattenedStoryModeOption[];
   }> {
@@ -203,12 +216,20 @@ export class NovelCreateResourceRecommendationService {
       this.genreService.listGenreTree(),
       this.storyModeService.listStoryModeTree(),
     ]);
-    const genres = flattenGenreOptions(genreTree);
-    const storyModes = flattenStoryModeOptions(storyModeTree);
-    if (genres.length === 0 || storyModes.length === 0) {
+    const allGenres = flattenGenreOptions(genreTree);
+    const allStoryModes = flattenStoryModeOptions(storyModeTree);
+    if (allGenres.length === 0 || allStoryModes.length === 0) {
       throw new Error("系统内置资源尚未就绪，暂时无法推荐题材基底和推进模式。");
     }
-    return { genres, storyModes };
+    const targetLanguage = normalizeWritingLanguage(writingLanguage);
+    const filteredGenres = flattenGenreOptions(filterAssetTreeByLanguage(genreTree, targetLanguage, "genre"));
+    const filteredStoryModes = flattenStoryModeOptions(filterAssetTreeByLanguage(storyModeTree, targetLanguage, "storyMode"));
+    return {
+      allGenres,
+      allStoryModes,
+      genres: filteredGenres.length > 0 ? filteredGenres : allGenres,
+      storyModes: filteredStoryModes.length > 0 ? filteredStoryModes : allStoryModes,
+    };
   }
 
   private async recommendFromOptions(
@@ -236,6 +257,7 @@ export class NovelCreateResourceRecommendationService {
         })),
       },
       options: {
+        writingLanguage: input.writingLanguage,
         provider: input.provider,
         model: input.model,
         temperature: Math.min(input.temperature ?? 0.3, 0.5),
@@ -292,20 +314,20 @@ export class NovelCreateResourceRecommendationService {
   }
 
   async recommend(input: RecommendNovelCreateResourcesInput): Promise<NovelCreateResourceRecommendation> {
-    const options = await this.loadOptions();
+    const options = await this.loadOptions(input.writingLanguage);
     return this.recommendFromOptions(input, options);
   }
 
   async resolveRequired(input: RecommendNovelCreateResourcesInput): Promise<ResolvedNovelProductionFoundation> {
-    const options = await this.loadOptions();
+    const options = await this.loadOptions(input.writingLanguage);
     const selectedGenre = input.genreId?.trim()
-      ? options.genres.find((item) => item.id === input.genreId?.trim())
+      ? options.allGenres.find((item) => item.id === input.genreId?.trim())
       : null;
     const selectedPrimary = input.primaryStoryModeId?.trim()
-      ? options.storyModes.find((item) => item.id === input.primaryStoryModeId?.trim())
+      ? options.allStoryModes.find((item) => item.id === input.primaryStoryModeId?.trim())
       : null;
     const selectedSecondary = input.secondaryStoryModeId?.trim()
-      ? options.storyModes.find((item) => item.id === input.secondaryStoryModeId?.trim())
+      ? options.allStoryModes.find((item) => item.id === input.secondaryStoryModeId?.trim())
       : null;
 
     if (input.genreId?.trim() && !selectedGenre) {

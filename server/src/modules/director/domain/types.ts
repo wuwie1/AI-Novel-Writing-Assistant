@@ -1,3 +1,4 @@
+import type { WritingLanguage } from "@ai-novel/shared/types/novel";
 import type { OutlineBindingRef } from "@ai-novel/shared/types/outlineOpenBook";
 import type { DirectorIssuePolicy } from "@ai-novel/shared/types/directorIssue";
 export type ArtifactType = string;
@@ -85,6 +86,8 @@ export interface RunContract {
 }
 
 export interface RunLaunchInput {
+  /** Frozen at run creation. Historical runs use the original Chinese output contract. */
+  writingLanguage?: WritingLanguage;
   outlineBinding?: OutlineBindingRef;
   storyInput: string;
   estimatedChapterCount: number;
@@ -101,6 +104,8 @@ export interface RunLaunchInput {
   issuePolicyMode?: IssuePolicyMode;
   /** Confirmed pre-book snapshot, supplied by the opening adapter. */
   openingIssuePolicy?: DirectorIssuePolicy;
+  /** Verifies that storyInput was prepared from the carryover saved when the run opens. */
+  openingCarryoverContractHash?: string;
 }
 
 export type RunStatus =
@@ -150,6 +155,7 @@ export interface StopSignal {
   reason: string;
   action?: StopSignalAction;
   source?: "quality" | "runtime" | "retry_policy";
+  chapterRoute?: {jobId: string; chapterId: string; fingerprint: string | null};
 }
 
 export interface FactsSnapshot {

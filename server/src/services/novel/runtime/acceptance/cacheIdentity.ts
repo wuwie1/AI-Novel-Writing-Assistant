@@ -1,11 +1,9 @@
 import { createHash } from "node:crypto";
 import { resolveLLMClientOptions } from "../../../../llm/factory";
-import { preparePromptExecution } from "../../../../prompting/core/promptRunner";
+import { prepareEffectivePromptExecution } from "../../../../prompting/execution";
 import { resolvePromptContextBlocksForAsset } from "../../../../prompting/context/promptContextResolution";
 import { buildChapterReviewContextBlocks } from "../../../../prompting/prompts/novel/chapterLayeredContext";
 import { chapterAcceptanceAssessmentPrompt, resolveChapterAcceptanceOutputTokens } from "../../../../prompting/prompts/novel/chapterAcceptance.prompts";
-import { promptSlotOverrideService } from "../../../../prompting/slots/PromptSlotOverrideService";
-import { resolveAdvancedPromptMessages } from "../../../../prompting/templates/templateRuntime";
 import type { ChapterAcceptanceAssessmentInput } from "../ChapterAcceptanceAssessmentService";
 import { applyAcceptanceStyleContext, isAcceptanceStyleReviewEnabled, getAcceptanceStyleRuleIds, buildAcceptanceStyleSignals, getAcceptanceNarrativePov } from "./styleReview";
 
@@ -30,9 +28,6 @@ export async function buildAcceptanceCacheIdentity(input: ChapterAcceptanceAsses
     fallbackBlocks: applyAcceptanceStyleContext(input.contextPackage, input.contextPackage.chapterReviewContext
       ? buildChapterReviewContextBlocks(input.contextPackage.chapterReviewContext) : []),
   });
-  const overlays = asset.slots?.length
-    ? await promptSlotOverrideService.resolveForRuntime({ promptId: asset.id, novelId: input.novelId })
-    : null;
   const promptInput = {
     novelTitle: input.novelTitle, chapterTitle: input.chapterTitle, chapterOrder: input.chapterOrder,
     targetWordCount: input.targetWordCount ?? null, content: input.content,
@@ -44,12 +39,9 @@ export async function buildAcceptanceCacheIdentity(input: ChapterAcceptanceAsses
     expectedNarrativePov: getAcceptanceNarrativePov(input.contextPackage),
     styleSignals: buildAcceptanceStyleSignals(input.contextPackage, input.content),
   };
-  const prepared = preparePromptExecution({
-    asset, promptInput, contextBlocks: [...applyAcceptanceStyleContext(input.contextPackage, context.blocks), ...(overlays?.appendBlocks ?? [])],
-    resolvedSlots: overlays?.inlineSlots,
-  });
-  const messages = await resolveAdvancedPromptMessages({
-    asset, promptInput, context: prepared.context, officialMessages: prepared.messages, novelId: input.novelId,
+  const { messages } = await prepareEffectivePromptExecution({
+    asset, promptInput, contextBlocks: applyAcceptanceStyleContext(input.contextPackage, context.blocks),
+    options: { novelId: input.novelId, chapterId: input.chapterId },
   });
   const resolved = await resolveLLMClientOptions(input.provider, {
     model: input.model, temperature: Math.min(input.temperature ?? 0.2, 0.35),
@@ -58,6 +50,7 @@ export async function buildAcceptanceCacheIdentity(input: ChapterAcceptanceAsses
   const identity = {
     version: 2, promptId: asset.id, promptVersion: asset.version,
     styleSignalPolicy: input.contextPackage.styleSignalPolicy,
+    adaptationForbiddenSourceProperNouns: input.contextPackage.adaptationForbiddenSourceProperNouns,
     messages: messages.map((message) => ({ role: message.getType(), content: message.content })),
     model: {
       provider: resolved.provider, model: resolved.model, baseURL: resolved.baseURL,

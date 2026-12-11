@@ -1,3 +1,4 @@
+import { i18n as uiI18n, useTranslation as useUiTranslation, toUiText as uiTextValue } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ApiResponse } from "@ai-novel/shared/types/api";
@@ -41,6 +42,7 @@ function normalizeTab(raw: string | null): "documents" | "ops" | "settings" {
 }
 
 export default function KnowledgePage() {
+  useUiTranslation("knowledge");
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const [keyword, setKeyword] = useState("");
@@ -549,9 +551,9 @@ export default function KnowledgePage() {
         className="space-y-4"
       >
         <TabsList className="h-11 w-full justify-start gap-1 overflow-x-auto rounded-full bg-muted/30 p-1">
-          <TabsTrigger value="documents" className="rounded-full px-5">创作资料</TabsTrigger>
-          <TabsTrigger value="ops" className="rounded-full px-5">索引与任务</TabsTrigger>
-          <TabsTrigger value="settings" className="rounded-full px-5">检索设置</TabsTrigger>
+          <TabsTrigger value="documents" className="rounded-full px-5">{uiI18n.t("creativeMaterials", {ns: "knowledge"})}</TabsTrigger>
+          <TabsTrigger value="ops" className="rounded-full px-5">{uiI18n.t("indexAndJobs", {ns: "knowledge"})}</TabsTrigger>
+          <TabsTrigger value="settings" className="rounded-full px-5">{uiI18n.t("retrievalSettings", {ns: "knowledge"})}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="documents">
@@ -623,7 +625,7 @@ export default function KnowledgePage() {
         </TabsContent>
       </Tabs>
 
-      {host && selectedDocumentId && detailQuery.isError && <div role="alert">无法读取这份文档。 <button onClick={() => void detailQuery.refetch()}>重新读取</button> <button onClick={() => setSelectedDocumentId("")}>返回资料列表</button></div>}
+      {host && selectedDocumentId && detailQuery.isError && <div role="alert">{(uiI18n.t("documentUnavailable", {ns: "workspace"}) + " ")}<button onClick={() => void detailQuery.refetch()}>{uiI18n.t("reload", {ns: "manuscript"})}</button> <button onClick={() => setSelectedDocumentId("")}>{uiI18n.t("backToMaterials", {ns: "workspace"})}</button></div>}
       <KnowledgeDocumentDetailDialog
         open={activeTab === "documents" && Boolean(selectedDocumentId) && !(host && detailQuery.isError)}
         onOpenChange={(open) => {

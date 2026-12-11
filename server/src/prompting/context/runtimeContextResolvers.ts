@@ -52,6 +52,7 @@ const CHAPTER_CONTEXT_GROUPS = [
   "opening_constraints",
   "style_contract",
   "style_exemplars",
+  "adaptation_carryover",
   "continuation_constraints",
   "payoff_ledger",
   "scene_plan",

@@ -34,7 +34,7 @@ for (const enabled of [false, true]) {
   test(`documented Mac routes match the shared router with world wizard ${enabled ? 'enabled' : 'disabled'}`, async () => {
     const {appPageIds, createAppRoutes, wrapMacRoutes, macPageOverrides} = await routesFor(enabled);
     const routes = wrapMacRoutes(createAppRoutes({pageOverrides: macPageOverrides}));
-    assert.equal(appPageIds.length, 47);
+    assert.equal(appPageIds.length, 53);
     assert.deepEqual(documentedIds, appPageIds);
     assert.deepEqual(routes[0].children.map(route => route.id), appPageIds);
     const resolve = pathname => matchRoutes(routes, pathname).at(-1).route;
@@ -44,7 +44,7 @@ for (const enabled of [false, true]) {
       if (route.id in macPageOverrides) assert.equal(route.element.props.children, macPageOverrides[route.id]);
     }
     const redirects = [
-      ['/writing-formula', '/style-engine'], ['/chat', '/creative-hub'],
+      ['/writing-formula', '/style-engine'], ['/chat', '/novels/opening-chat'],
       ['/auto-director/follow-up-center', '/auto-director/follow-ups'],
       ['/auto-director/followup-center', '/auto-director/follow-ups'], ['/unknown-page', '/'],
     ];

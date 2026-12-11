@@ -226,3 +226,17 @@ test('missing SQLite files and missing covered tables fail closed', async (t) =>
   assert.equal(result.safeToStop, false);
   assert.ok(result.blockers.some((item) => item.kind === 'missing_tables'));
 });
+
+test('character rename waits for writes and leases and preserves a paused rollback', async t => {
+  const {dbPath} = await fixture(t);
+  for (const [status, owner, safe] of [
+    ['preview', null, true], ['applying', null, false], ['partial', null, true],
+    ['rolling_back', 'worker', false], ['rolling_back', null, true], ['unclassified', null, false],
+  ]) {
+    const result = spawnSync('python3', ['-c', `import sqlite3,sys,json
+with sqlite3.connect(sys.argv[1]) as db:
+    db.execute('INSERT OR REPLACE INTO CharacterRenameOperation(rowid,status,leaseOwner) VALUES (1,?,?)',json.loads(sys.argv[2]))`, dbPath, JSON.stringify([status, owner])]);
+    assert.equal(result.status, 0);
+    assert.equal((await inspectSqliteQuiescence({dbPath})).safeToStop, safe);
+  }
+});

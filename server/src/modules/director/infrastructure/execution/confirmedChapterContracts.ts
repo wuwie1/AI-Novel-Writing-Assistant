@@ -2,22 +2,26 @@ import type { PrismaClient } from "@prisma/client";
 import { savedExecutionContract, type RunContract } from "../../domain";
 import { artifactContentHash } from "../artifactContentHash";
 
-type Database = Pick<PrismaClient, "directorNextRun" | "directorNextArtifact" | "chapter" | "$transaction">;
+type Database = Pick<PrismaClient, "directorNextRun" | "directorNextArtifact" | "chapter" | "$transaction" | "chapterArtifactSyncCheckpoint">;
 
 type SavedContract = ReturnType<typeof savedExecutionContract>;
 type ContractText = Pick<SavedContract, "taskSheet" | "sceneCards">;
-type Approval = {status: string; contentRef: string; contentHash: string | null};
+type Approval = {protectedUserContent: boolean; status: string; contentRef: string; contentHash: string | null};
 
 function matchesBatchApproval(novelId: string, saved: SavedContract[], approval: Approval) {
   if (artifactContentHash(saved) === approval.contentHash) return true;
   // Existing-book takeover used Chapter field names and a different key order in its original receipts.
-  if (approval.status !== "confirmed" || approval.contentRef !== `chapter_execution_contract:${novelId}`) return false;
+  if (approval.status !== "confirmed" || !approval.protectedUserContent || approval.contentRef !== `chapter_execution_contract:${novelId}`) return false;
   const takeoverBatch = saved.map(row => ({
     id: row.chapterId, order: row.chapterOrder, taskSheet: row.taskSheet, sceneCards: row.sceneCards,
     targetWordCount: row.targetWordCount, mustAvoid: row.mustAvoid, conflictLevel: row.conflictLevel, revealLevel: row.revealLevel,
   }));
   return artifactContentHash(takeoverBatch) === approval.contentHash;
 }
+
+/** Composition supplies the page owner's receipt fence, including transaction-local rechecks. */
+export type PageContractFence = (db: Pick<Database, "chapterArtifactSyncCheckpoint">,
+  novelId: string, chapterId: string, execution?: ContractText) => Promise<void>;
 
 export async function readExecutionContracts(db: Pick<Database, "chapter">, contract: RunContract) {
   const range = contract.chapterRange;
@@ -37,11 +41,13 @@ export async function readExecutionContracts(db: Pick<Database, "chapter">, cont
 /** The director owns the approval. Ordinary manual and autonomous writing retain their JIT policy. */
 export async function verifyConfirmedExecutionContract(
   matchesStoryPlanProjection: (rawPlan: string | null, current: ContractText, approved: ContractText) => boolean,
+  assertPageContract: PageContractFence,
   db: Database,
   novelId: string,
   runId: string,
   chapterId: string,
 ) {
+  await assertPageContract(db, novelId, chapterId);
   const run = await db.directorNextRun.findFirst({
     where: {id: runId, novelId, driver: "assisted"}, select: {contractJson: true},
   });
@@ -49,7 +55,8 @@ export async function verifyConfirmedExecutionContract(
   const contract = JSON.parse(run.contractJson) as RunContract;
   const selectApproval = {
     where: {novelId, scope: contract.scope, type: "chapter_execution_contract"},
-    orderBy: {version: "desc" as const}, select: {status: true, contentRef: true, contentHash: true, version: true},
+    orderBy: {version: "desc" as const}, select: {status: true, contentHash: true, version: true,
+      contentRef: true, protectedUserContent: true},
   };
   const approval = await db.directorNextArtifact.findFirst(selectApproval);
   if (!approval || !["confirmed", "user_edited"].includes(approval.status)) return false;
@@ -74,8 +81,10 @@ export async function verifyConfirmedExecutionContract(
   // Older planner versions wrote their derived task/scene text into Chapter. Restore only a proven
   // projection from the author-approved source. Any unrelated edit aborts the entire transaction.
   await db.$transaction(async tx => {
+    await assertPageContract(tx, novelId, chapterId);
     const active = await tx.directorNextArtifact.findFirst(selectApproval);
-    if (active?.version !== approval.version || active?.status !== approval.status || active?.contentHash !== approval.contentHash || active.contentRef !== approval.contentRef) throw mismatch();
+    if (active?.version !== approval.version || active?.status !== approval.status || active?.contentHash !== approval.contentHash
+      || active?.contentRef !== approval.contentRef || active?.protectedUserContent !== approval.protectedUserContent) throw mismatch();
     const current = await readExecutionContracts(tx, contract);
     const source = await tx.volumeChapterPlan.findMany({where: {volume: {novelId},
       chapterId: {in: current.map(row => row.chapterId)}}, select: {chapterId: true, taskSheet: true, sceneCards: true}});
@@ -88,6 +97,7 @@ export async function verifyConfirmedExecutionContract(
     if (source.length !== current.length || !matchesBatchApproval(novelId, approved, approval)) throw mismatch();
     for (const [i, row] of current.entries()) {
       const target = approved[i];
+      await assertPageContract(tx, novelId, row.chapterId, target);
       if (row.taskSheet === target.taskSheet && row.sceneCards === target.sceneCards) continue;
       const planner = await tx.storyPlan.findFirst({where: {novelId, chapterId: row.chapterId, level: "chapter"},
         orderBy: {updatedAt: "desc"}, select: {rawPlanJson: true}});

@@ -33,6 +33,7 @@ function fixture() {
   const {RagIndexService} = loadRuntimeSource('../../rag/RagIndexService.ts', {
     '../../platform/runtime/execution':{}, '../../modules/novel/persistence':{}, './ownership':{}, '../../events/sideEffects/StoredAssetCleanup':{},
     '../../db/prisma':{prisma},'../../config/rag':{ragConfig:{}},'../settings/RagSettingsService':{},
+    '../../platform/deployment/demo/config':{isDemoMode:()=>false,isDemoRuntime:()=>false},
     './EmbeddingService':{},'./VectorStoreService':{},'./RagContextualChunkService':{RagContextualChunkService:class{}},
     './embeddingModelLimits':{},'./utils':ragUtils,'./chunkFacets':facets,'./facts':{...documents,buildChapterArtifactContentHash:hash},
   });

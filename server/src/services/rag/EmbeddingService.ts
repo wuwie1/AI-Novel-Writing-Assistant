@@ -1,5 +1,6 @@
 import {assertExecutionActive, executionSignal} from "../../platform/runtime/execution";
 import { prisma } from "../../db/prisma";
+import { modelFetch } from "../settings/modelProxy";
 import { ragConfig } from "../../config/rag";
 import type { LLMProvider } from "@ai-novel/shared/types/llm";
 import {
@@ -10,6 +11,7 @@ import {
   resolveProviderBaseUrl,
 } from "../../llm/providers";
 import { normalizeRagText } from "./utils";
+import {isDemoSandbox} from "../../platform/deployment/demo/config";
 import { getRagEmbeddingSettings } from "../settings/RagSettingsService";
 import {ragConfigurationKey, scopedRagFetch, type RagTargetDescription} from "./execution";
 
@@ -72,7 +74,7 @@ export class EmbeddingService {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), ragConfig.embeddingTimeoutMs);
     try {
-      return await fetch(url, {
+      return await modelFetch(url, {
         ...init,
         signal: executionSignal(controller.signal),
       });
@@ -243,6 +245,7 @@ export class EmbeddingService {
   }
 
   async embedTexts(inputTexts: string[]): Promise<EmbeddingResult> {
+    if (isDemoSandbox()) throw new Error("体验空间未启用向量检索。");
     const texts = inputTexts
       .map((item) => normalizeRagText(item))
       .filter(Boolean);

@@ -3,7 +3,7 @@ import { z } from "zod";
 import {batchProseReviewSchema, chapterPlanRevisionSchema, reviewAssetEditSchema} from "@ai-novel/shared/types/director/revision";
 import {directorChapterBudgetGrantSchema, directorChapterTokenLimitSchema} from "@ai-novel/shared/types/director/chapterBudget";
 import {directorUnknownClaimResolutionSchema} from "@ai-novel/shared/types/director/unknownClaims";
-import { DirectorRunNotFoundError, RecordProjection, readDirectorRuntimeStatus, type CommandService, type DirectorCommand, type EventLog, type ProjectionService, type RunRepository } from "../application";
+import { ActiveRunConflictError, DirectorRunNotFoundError, RecordProjection, readDirectorRuntimeStatus, type CommandService, type DirectorCommand, type EventLog, type ProjectionService, type RunRepository } from "../application";
 import type {LegacyRunProjection} from "../legacy";
 import type {ResolveDirectorCharacterCandidates} from "@ai-novel/shared/types/director/characterCandidates";
 import {DirectorProjectionUnavailableError} from "../application/diagnostics";
@@ -19,11 +19,14 @@ export interface DirectorNextHttpDeps {
   readNovelInvocation?: (novelId: string, invocationId: string) => Promise<unknown>;
   readNovelUsage?: (novelId: string, query: {limit?: number; cursor?: string; chapterId?: string; stage?: string; provider?: string; model?: string; status?: "completed" | "partial" | "failed"}) => Promise<unknown>;
   readWorkspace?: (novelId: string) => Promise<unknown>;
+  readProductionFlow?: (novelId: string, options?: { chapterId?: string; locale?: "zh-CN" | "en" }) => Promise<unknown>;
+  readChapterContractPreview?: (novelId: string, chapterId: string) => Promise<unknown>;
   annotateVolumeSummaries?: (novelId: string, ids: string[]) => Promise<unknown>;
   readLedgers?: (novelId: string) => Promise<unknown>;
   readCharacterAppearances?: (novelId: string, characterId: string) => Promise<unknown>;
   readNovelCharacterAppearances?: (novelId: string) => Promise<unknown>;
   fillInitialCharacterSchedule?: (novelId:string,input:{provider:string;model:string}) => Promise<unknown>;
+  enrichWorldMapLayout?: (novelId:string,input:{provider:string;model:string}) => Promise<unknown>;
   readCurrentRunId?: (novelId: string) => Promise<string | null>;
   observeGeneration?: (novelId: string, listener: (snapshot: unknown) => void) => () => void;
   readCharacterCandidates?: (runId: string) => Promise<unknown>;
@@ -104,6 +107,15 @@ function sendKnownError(res: Response, error: unknown): boolean {
     res.status(404).json({ success: false, error: "找不到对应的创作记录。" });
     return true;
   }
+  if (error instanceof ActiveRunConflictError) {
+    res.status(409).json({
+      success: false,
+      error: error.message,
+      code: "ACTIVE_RUN_CONFLICT",
+      activeRunId: error.activeRunId,
+    });
+    return true;
+  }
   if (error && typeof error === "object" && "statusCode" in error) {
     const statusCode = (error as { statusCode?: unknown }).statusCode;
     if (typeof statusCode === "number" && Number.isInteger(statusCode) && statusCode >= 400 && statusCode < 500) {
@@ -131,6 +143,14 @@ export function createDirectorNextRouter(deps: DirectorNextHttpDeps): Router {
     if(!body.success) {sendValidationError(res,body.error);return;}
     if(!deps.fillInitialCharacterSchedule) {res.status(404).json({success:false});return;}
     res.json({success:true,data:await deps.fillInitialCharacterSchedule(id.data,body.data)});
+  }));
+  router.post("/novels/:novelId/world-map/enrich-layout", asyncRoute(async (req,res)=>{
+    const id=nonEmpty.safeParse(req.params.novelId);
+    const body=z.object({provider:nonEmpty,model:nonEmpty}).strict().safeParse(req.body);
+    if(!id.success) {sendValidationError(res,id.error);return;}
+    if(!body.success) {sendValidationError(res,body.error);return;}
+    if(!deps.enrichWorldMapLayout) {res.status(404).json({success:false});return;}
+    res.json({success:true,data:await deps.enrichWorldMapLayout(id.data,body.data)});
   }));
   router.get("/novels/:novelId/character-appearances", asyncRoute(async (req, res) => {
     const id = nonEmpty.safeParse(req.params.novelId);
@@ -189,6 +209,27 @@ export function createDirectorNextRouter(deps: DirectorNextHttpDeps): Router {
     if (!id.success) {sendValidationError(res,id.error);return;}
     if (!deps.readWorkspace) {res.status(404).json({success:false,error:"小说内容入口未配置。"});return;}
     res.json({success:true,data:await deps.readWorkspace(id.data)});
+  }));
+  router.get("/novels/:novelId/production-flow",asyncRoute(async(req,res)=>{
+    const id=nonEmpty.safeParse(req.params.novelId);
+    const query=z.object({
+      chapterId:nonEmpty.max(160).optional(),
+      lang:z.enum(["zh-CN","en"]).optional(),
+    }).safeParse(req.query);
+    if (!id.success) {sendValidationError(res,id.error);return;}
+    if (!query.success) {sendValidationError(res,query.error);return;}
+    if (!deps.readProductionFlow) {res.status(404).json({success:false,error:"创作流程图入口未配置。"});return;}
+    const acceptLang = typeof req.headers["accept-language"] === "string" ? req.headers["accept-language"].toLowerCase() : "";
+    const locale: "zh-CN" | "en" = query.data.lang ?? (acceptLang.startsWith("en") ? "en" : "zh-CN");
+    try {
+      res.json({success:true,data:await deps.readProductionFlow(id.data,{chapterId:query.data.chapterId,locale})});
+    } catch (error) { if (!sendKnownError(res,error)) throw error; }
+  }));
+  router.get("/novels/:novelId/chapters/:chapterId/contract-preview",asyncRoute(async(req,res)=>{
+    const ids = z.object({novelId:nonEmpty,chapterId:nonEmpty}).safeParse(req.params);
+    if (!ids.success) {sendValidationError(res,ids.error);return;}
+    if (!deps.readChapterContractPreview) {res.status(404).json({success:false,error:"写作合同预览不可用。"});return;}
+    res.json({success:true,data:await deps.readChapterContractPreview(ids.data.novelId,ids.data.chapterId)});
   }));
   router.post("/novels/:novelId/volume-summary-emphasis",asyncRoute(async(req,res)=>{
     const id = nonEmpty.safeParse(req.params.novelId);

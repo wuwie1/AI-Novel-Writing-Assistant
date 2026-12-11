@@ -1,6 +1,7 @@
-import type {ChapterEditorCandidate,ChapterEditorDiagnosticCard} from "./novel";
-import type {OutlineDocument} from "./outline";
-import type {LLMProvider} from "./llm";
+import type { WritingLanguage } from "./novel.js";
+import type {ChapterEditorCandidate,ChapterEditorDiagnosticCard} from "./novel.js";
+import type {OutlineDocument} from "./outline.js";
+import type {LLMProvider} from "./llm.js";
 export type ManuscriptEncoding = "utf-8" | "utf-16le" | "utf-16be" | "gb18030";
 export type ManuscriptNarrativeForm = "long_novel" | "short_story";
 export type ManuscriptRange = { start: number; end: number };
@@ -65,6 +66,7 @@ export interface ManuscriptPartitionRequest {
 }
 
 export interface ManuscriptConfirmRequest {
+  writingLanguage?: WritingLanguage;
   expectedSessionVersion: number;
   sourceHash: string;
   coverageHash: string;
@@ -113,7 +115,8 @@ export interface ManuscriptProposalView {
 export interface ManuscriptWorkspace {
   project:{id:string;novelId:string;title:string;structureVersion:number;baselineOutlineRevisionId:string|null;baselineOutlineProjectId:string|null;workingOutlineProjectId:string|null;workingOutlineRevisionId:string|null;baselineSourceType?:string};
   source:ManuscriptSourceView; units:ManuscriptWorkspaceUnit[]; currentUnit:ManuscriptUnitDetail|null; proposals:ManuscriptProposalView[];
-  syncState?:string;
+  syncState?: "not_requested" | "pending" | "complete" | "failed" | "needs_refresh";
+  latestMergeUndo?: { proposalId: string; afterHash: string; available: boolean } | null;
 }
 export interface ManuscriptModelConfig {provider:LLMProvider;model:string;temperature:number;maxRequests?:number}
 export interface ManuscriptRevisionBase {expectedStructureVersion:number;baseUnitRevision:number;baseContentHash:string;baselineOutlineRevisionId:string|null;baseWorkingOutlineRevisionId:string|null;requestKey:string}

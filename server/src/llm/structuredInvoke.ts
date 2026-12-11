@@ -1,10 +1,12 @@
+import { LLM_LIVE_SYSTEM_MESSAGES } from "@ai-novel/shared/types/llmLive";
 import { implicatesStructuredMode, recordFailedMode, runWithInvocationChain, observeInvocationParse } from "./compatibility";
 import { ProductionBudgetExceededError } from "../modules/production/common";
+import { formatModelError } from "@ai-novel/shared/errors";
 import { declarePromptCacheBoundary, getPromptCacheBoundary } from "../platform/llm/cache";
 import { toJSONSchema } from "zod";
 import { randomUUID } from "node:crypto";
 import { beginStructuredDiagnostic, finishStructuredDiagnostic, type StructuredDiagnosticContext } from "../platform/llm/diagnostics/StructuredDiagnosticStore";
-import { emptyResponseEvidence, observeStructuredChunk, classifyResponseEvidence, terminalResponseReason } from "../platform/llm/diagnostics/structuredEvidence";
+import { describeProviderDefaultTruncation, emptyResponseEvidence, observeStructuredChunk, classifyResponseEvidence, terminalResponseReason } from "../platform/llm/diagnostics/structuredEvidence";
 import type { ZodType } from "zod";
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 import type { BaseMessage } from "@langchain/core/messages";
@@ -294,7 +296,7 @@ async function invokeStructuredAttempt<T>(input: {
   const evidence = emptyResponseEvidence(resolved.maxTokens, resolved.budgetTrace);
   let diagnosticId: string | null = null;
   try {
-    liveSession.phase("streaming", "模型正在返回结构化结果");
+    liveSession.phase("streaming", "模型正在返回结构化结果", LLM_LIVE_SYSTEM_MESSAGES.receivingStructured);
     diagnosticId = await beginStructuredDiagnostic({ meta: input.baseInput.promptMeta, context: input.baseInput.diagnosticContext,
       provider: resolved.provider, model: resolved.model, requestProtocol: resolved.requestProtocol,
       strategy: input.strategy, response: evidence });
@@ -334,7 +336,7 @@ async function invokeStructuredAttempt<T>(input: {
     const rawContent = collected.rawContent;
     evidence.failureReason = classifyResponseEvidence(evidence);
     if (terminalResponseReason(evidence.failureReason)) {
-      const failure = describeStructuredResponseFailure(evidence.failureReason!);
+      const failure = describeStructuredResponseFailure(evidence.failureReason!, evidence);
       throw buildStructuredError({
         message: `[${input.baseInput.label}] ${failure.message}`,
         category: failure.category,
@@ -359,7 +361,7 @@ async function invokeStructuredAttempt<T>(input: {
       fallbackUsed: input.fallbackUsed,
       reasoningForcedOff: resolved.reasoningForcedOff,
     });
-    liveSession.phase("validating", "正在检查生成结果");
+    liveSession.phase("validating", "正在检查生成结果", LLM_LIVE_SYSTEM_MESSAGES.checking);
     let repairStarted = false;
     const parsed = await liveSession.observe(() => parseStructuredLlmRawContentDetailed({
       rawContent,
@@ -385,7 +387,7 @@ async function invokeStructuredAttempt<T>(input: {
       onRepairOutputDelta: (content) => {
         if (!repairStarted) {
           repairStarted = true;
-          liveSession.phase("repairing", "正在修复生成结果");
+          liveSession.phase("repairing", "正在修复生成结果", LLM_LIVE_SYSTEM_MESSAGES.repairing);
         }
         liveSession.delta(content);
       },
@@ -716,7 +718,9 @@ export function summarizeStructuredOutputFailure(input: {
   return {
     category,
     failureCode: `STRUCTURED_OUTPUT_${category.toUpperCase()}`,
-    summary: summaryMap[category],
+    summary: (input.error instanceof StructuredOutputError
+      ? describeProviderDefaultTruncation(input.error.diagnostics.response) : undefined)
+      ?? formatModelError(input.error) ?? summaryMap[category],
   };
 }
 

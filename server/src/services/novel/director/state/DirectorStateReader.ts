@@ -1,3 +1,4 @@
+import { normalizeWritingLanguage, type WritingLanguage } from "@ai-novel/shared/types/novel";
 import { prisma } from "../../../../db/prisma";
 import { parseSeedPayload } from "../../workflow/novelWorkflow.shared";
 import { parseResumeTarget } from "../../workflow/novelWorkflow.shared";
@@ -22,6 +23,7 @@ import { buildFullBookAutopilotExecutionPlan } from "@ai-novel/shared/types/nove
 import { ChapterExecutionProgressInspector, type ChapterExecutionProgressSummary } from "../runtime/ChapterExecutionProgressInspector";
 
 const LAUNCH_FIELDS = [
+  "writingLanguage",
   "directorInput",
   "runMode",
   "autoExecutionPlan",
@@ -35,6 +37,7 @@ const LAUNCH_FIELDS = [
   "model",
   "temperature",
   "creativeCarryoverContract",
+  "referenceClosenessMode",
 ] as const;
 
 const RUN_FIELDS = [
@@ -56,6 +59,7 @@ const RUN_FIELDS = [
 const LEGACY_READ_ONLY_FIELDS = ["directorRuntime"] as const;
 
 export interface DirectorTaskLaunchState {
+  writingLanguage?: WritingLanguage;
   directorInput?: DirectorConfirmRequest;
   runMode?: DirectorRunMode;
   autoExecutionPlan?: DirectorAutoExecutionPlan;
@@ -69,6 +73,7 @@ export interface DirectorTaskLaunchState {
   model?: string | null;
   temperature?: number | null;
   creativeCarryoverContract?: CreativeCarryoverContract | null;
+  referenceClosenessMode?: DirectorConfirmRequest["referenceClosenessMode"];
   legacyContext: Record<string, unknown>;
 }
 
@@ -154,10 +159,17 @@ export function splitDirectorTaskState(
 }
 
 export function readDirectorTaskState(row: DirectorTaskStateRow): DirectorTaskState {
-  return splitDirectorTaskState(
+  const state = splitDirectorTaskState(
     asObject(parseSeedPayload<Record<string, unknown>>(row.seedPayloadJson)),
     parseResumeTarget(row.resumeTargetJson),
   );
+  const input = state.launch.directorInput;
+  if (input) {
+    const language = normalizeWritingLanguage(input.writingLanguage ?? state.launch.writingLanguage);
+    state.launch.writingLanguage = language;
+    state.launch.directorInput = { ...input, writingLanguage: language };
+  }
+  return state;
 }
 
 /** Resolve the replacement relation at the canonical run boundary, including historical flat records. */

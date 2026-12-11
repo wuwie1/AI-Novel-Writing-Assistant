@@ -1,3 +1,4 @@
+import { formatCreativeCarryoverForChapterPlanning } from "@ai-novel/shared/types/creativeCarryoverContract";
 import { createContextBlock } from "../../../core/contextBudget";
 import type { PromptContextBlock } from "../../../core/promptTypes";
 import {
@@ -25,6 +26,26 @@ import {
   type VolumeStrategyCritiquePromptInput,
   type VolumeStrategyPromptInput,
 } from "./shared";
+
+function chapterCarryoverBlock(
+  novel: VolumeChapterListPromptInput["novel"],
+  from: number,
+  to = from,
+): PromptContextBlock | null {
+  const contract = novel.creativeCarryoverContract;
+  const content = contract ? formatCreativeCarryoverForChapterPlanning(
+    contract, from, [novel.title, ...novel.characters.map((character) => character.name)], to,
+  ) : "";
+  return content ? createContextBlock({
+    id: "adaptation_carryover",
+    group: "adaptation_carryover",
+    priority: 95,
+    reuseScope: "request",
+    required: true,
+    allowSummary: false,
+    content,
+  }) : null;
+}
 
 function guidanceBlock(guidance?: string, required = false): PromptContextBlock | null {
   if (!guidance?.trim()) {
@@ -155,6 +176,7 @@ export function buildVolumeBeatSheetContextBlocks(input: VolumeBeatSheetPromptIn
     createContextBlock({
       id: "book_contract",
       group: "book_contract",
+      reuseScope: "book",
       priority: 100,
       required: true,
       content: `Novel contract:\n${buildCommonNovelContext(input.novel)}`,
@@ -162,18 +184,21 @@ export function buildVolumeBeatSheetContextBlocks(input: VolumeBeatSheetPromptIn
     createContextBlock({
       id: "macro_constraints",
       group: "macro_constraints",
+      reuseScope: "book",
       priority: 92,
       content: `Story macro:\n${buildStoryMacroContext(input.storyMacroPlan)}`,
     }),
     createContextBlock({
       id: "strategy_context",
       group: "strategy_context",
+      reuseScope: "book",
       priority: 82,
       content: `Strategy plan:\n${buildStrategyContext(input.strategyPlan)}`,
     }),
     createContextBlock({
       id: "target_volume",
       group: "target_volume",
+      reuseScope: "volume",
       priority: 100,
       required: true,
       content: `Target volume:\n${buildCompactVolumeCard(input.targetVolume)}`,
@@ -202,29 +227,37 @@ export function buildVolumeBeatSheetContextBlocks(input: VolumeBeatSheetPromptIn
 }
 
 export function buildVolumeChapterListContextBlocks(input: VolumeChapterListPromptInput): PromptContextBlock[] {
+  const offset = input.chapterOrderOffset ?? 0;
+  const firstOrder = input.chapterSlots?.[0]?.chapterOrder ?? input.targetChapterStartOrder + offset;
+  const lastOrder = input.chapterSlots?.at(-1)?.chapterOrder ?? input.targetChapterEndOrder + offset;
   return [
     createContextBlock({
       id: "book_contract",
       group: "book_contract",
+      reuseScope: "book",
       priority: 100,
       required: true,
-      content: `Novel contract:\n${buildCommonNovelContext(input.novel)}`,
+      content: `Novel contract:\n${buildCommonNovelContext(input.novel, "chapter")}`,
     }),
+    chapterCarryoverBlock(input.novel, firstOrder, lastOrder),
     createContextBlock({
       id: "macro_constraints",
       group: "macro_constraints",
+      reuseScope: "book",
       priority: 92,
       content: `Story macro:\n${buildStoryMacroContext(input.storyMacroPlan)}`,
     }),
     createContextBlock({
       id: "strategy_context",
       group: "strategy_context",
+      reuseScope: "book",
       priority: 94,
       content: `Strategy plan:\n${buildStrategyContext(input.strategyPlan)}`,
     }),
     createContextBlock({
       id: "target_volume",
       group: "target_volume",
+      reuseScope: "volume",
       priority: 100,
       required: true,
       content: `Target volume:\n${buildCompactVolumeCard(input.targetVolume)}`,
@@ -277,6 +310,18 @@ export function buildVolumeChapterListContextBlocks(input: VolumeChapterListProm
   ].filter((block): block is PromptContextBlock => Boolean(block));
 }
 
+function compactPreviousChapterResultForPrompt(
+  previous: NonNullable<VolumeChapterDetailPromptInput["previousChapterResult"]>,
+) {
+  const content = previous.content?.trim();
+  const tail = previous.tail?.trim();
+  if (content && tail && content.endsWith(tail)) {
+    const { tail: _redundantTail, ...rest } = previous;
+    return rest;
+  }
+  return previous;
+}
+
 export function buildVolumeChapterDetailContextBlocks(input: VolumeChapterDetailPromptInput): PromptContextBlock[] {
   return [
     ...(input.detailMode === "task_sheet" ? [createContextBlock({
@@ -291,26 +336,26 @@ export function buildVolumeChapterDetailContextBlocks(input: VolumeChapterDetail
       id: "chapter_style_contract", group: "chapter_style_contract", priority: 100, required: true, allowSummary: false,
       content: `本章有效写法（与正文共用；落实为节奏、行动、人物声音和可见回报）：\n${input.targetChapter.styleContract}`,
     })] : []),
-    ...(input.previousChapterResult ? [createContextBlock({
-      id: "previous_chapter_result", group: "previous_chapter_result", priority: 100, required: true, allowSummary: false,
-      content: `上一章已保存的实际结果（优先于未执行规划；核对物品来源、形态、持有人及人物位置；冲突时调整本章计划，不得改写前文。仅未提及不表示明确不存在）：\n${JSON.stringify(input.previousChapterResult)}`,
-    })] : []),
     createContextBlock({
       id: "book_contract",
       group: "book_contract",
+      reuseScope: "book",
       priority: 100,
       required: true,
-      content: `Novel contract:\n${buildCommonNovelContext(input.novel)}`,
+      content: `Novel contract:\n${buildCommonNovelContext(input.novel, "chapter")}`,
     }),
+    chapterCarryoverBlock(input.novel, input.targetChapter.chapterOrder),
     createContextBlock({
       id: "macro_constraints",
       group: "macro_constraints",
+      reuseScope: "book",
       priority: 92,
       content: `Story macro:\n${buildStoryMacroContext(input.storyMacroPlan)}`,
     }),
     createContextBlock({
       id: "target_volume",
       group: "target_volume",
+      reuseScope: "volume",
       priority: 100,
       required: true,
       content: `Target volume:\n${buildCompactVolumeCard(input.targetVolume)}`,
@@ -318,9 +363,21 @@ export function buildVolumeChapterDetailContextBlocks(input: VolumeChapterDetail
     createContextBlock({
       id: "target_beat_sheet",
       group: "target_beat_sheet",
+      reuseScope: "volume",
       priority: 96,
       content: `Target beat sheet:\n${buildBeatSheetContext(input.targetBeatSheet)}`,
     }),
+    createContextBlock({
+      id: "volume_window",
+      group: "volume_window",
+      reuseScope: "volume",
+      priority: 82,
+      content: `Adjacent volume window:\n${buildWindowedVolumeContext(input.workspace.volumes, input.targetVolume.id)}`,
+    }),
+    ...(input.previousChapterResult ? [createContextBlock({
+      id: "previous_chapter_result", group: "previous_chapter_result", priority: 100, required: true, allowSummary: false,
+      content: `上一章已保存的实际结果（优先于未执行规划；核对物品来源、形态、持有人及人物位置；冲突时调整本章计划，不得改写前文。仅未提及不表示明确不存在）：\n${JSON.stringify(compactPreviousChapterResultForPrompt(input.previousChapterResult))}`,
+    })] : []),
     createContextBlock({
       id: "chapter_neighbors",
       group: "chapter_neighbors",
@@ -354,12 +411,6 @@ export function buildVolumeChapterDetailContextBlocks(input: VolumeChapterDetail
         input.novel.characters.filter(character=>character.id && input.targetChapter.plannedCharacterIds!.includes(character.id))
           .map(character=>({id:character.id,name:character.name,role:character.role})))}`,
     })] : []),
-    createContextBlock({
-      id: "volume_window",
-      group: "volume_window",
-      priority: 82,
-      content: `Adjacent volume window:\n${buildWindowedVolumeContext(input.workspace.volumes, input.targetVolume.id)}`,
-    }),
     guidanceBlock(input.guidance, true),
   ].filter((block): block is PromptContextBlock => Boolean(block));
 }

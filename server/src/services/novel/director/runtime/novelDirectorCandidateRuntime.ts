@@ -1,3 +1,5 @@
+import { normalizeWritingLanguage } from "@ai-novel/shared/types/novel";
+import { creativeCarryoverClosenessModeSchema, parseCreativeCarryoverContract } from "@ai-novel/shared/types/creativeCarryoverContract";
 import { DirectorTaskStateWriter } from "../state";
 import {
   DIRECTOR_RUN_MODES,
@@ -222,6 +224,7 @@ export class NovelDirectorCandidateRuntime {
       secondaryStoryModeId: readText(directorTaskData.secondaryStoryModeId),
       worldId: readText(directorTaskData.worldId),
       worldSetupMode: directorTaskData.worldSetupMode === "skip" ? "skip" : undefined,
+      writingLanguage: normalizeWritingLanguage(directorTaskData.writingLanguage),
       writingMode: directorTaskData.writingMode === "continuation" ? "continuation" : "original",
       projectMode: directorTaskData.projectMode === "ai_led"
         || directorTaskData.projectMode === "co_pilot"
@@ -305,6 +308,8 @@ export class NovelDirectorCandidateRuntime {
       continuationBookAnalysisSections: continuationBookAnalysisSections as DirectorCandidatesRequest["continuationBookAnalysisSections"],
       referenceBookAnalysisId: readText(directorTaskData.referenceBookAnalysisId),
       referenceBookAnalysisSections: referenceBookAnalysisSections as DirectorCandidatesRequest["referenceBookAnalysisSections"],
+      referenceClosenessMode: creativeCarryoverClosenessModeSchema.safeParse(directorTaskData.referenceClosenessMode).data,
+      creativeCarryoverContract: parseCreativeCarryoverContract(directorTaskData.creativeCarryoverContract),
       provider: llm?.provider,
       model: llm?.model,
       temperature: llm?.temperature,

@@ -10,6 +10,8 @@ import type {
   ChapterEditorWorkspaceResponse,
 } from "@ai-novel/shared/types/novel";
 
+import type { UiFeedback } from "@/i18n";
+
 export type ChapterEditorLayoutMode = "standard" | "wide" | "immersive";
 
 export interface ChapterEditorSelectionRange {
@@ -20,10 +22,11 @@ export interface ChapterEditorSelectionRange {
 
 export interface ChapterEditorSessionState extends Partial<ChapterEditorAiRevisionResponse> {
   status: "idle" | "loading" | "ready" | "error";
-  requestLabel?: string;
+  requestSource?: ChapterEditorAiRevisionRequest["source"];
+  presetOperation?: ChapterEditorOperation;
   customInstruction?: string;
   viewMode: "inline" | "block";
-  errorMessage?: string;
+  errorMessage?: UiFeedback;
   mode: "revision" | "continuation";
   continuationOperation?: ChapterEditorCursorOperation;
   diagnosticCard?: ChapterEditorDiagnosticCard;
@@ -50,6 +53,13 @@ export interface ChapterEditorShellProps {
   onBack?: () => void;
   backLabel?: string;
   onChapterSaved?: () => Promise<void>;
+  initialImpact?: {
+    key: string;
+    paragraph: number;
+    before: string;
+    instruction: string;
+  } | null;
+  onImpactApplied?: () => void | Promise<void>;
   onEditingStateChange?: (state: { isDirty: boolean; isBusy: boolean; hasCandidate: boolean }) => void;
   onOpenVersionHistory?: () => void;
   onRefreshWorkspace?: () => void;

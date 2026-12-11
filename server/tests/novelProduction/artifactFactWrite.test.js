@@ -25,6 +25,7 @@ test('V2 summary and fact writes consume AI deltas rather than rerunning legacy 
     '../ChapterArtifactContentVersion':version,
   }):{};
   const {ChapterArtifactDeltaService}=loadRuntimeSource('ChapterArtifactDeltaService.ts',{
+    '@ai-novel/shared/characters':require('@ai-novel/shared/characters'),
     '../characters/forwardAdjustments/chapterFields':{},
     '../characters/appearances':{characterAppearanceService:{applyFinalChapter:async()=>{throw Error('fact writing must not write appearances');}}},
     '../../../db/prisma':{prisma},'../../../prompting/core/promptRunner':{},
@@ -36,6 +37,7 @@ test('V2 summary and fact writes consume AI deltas rather than rerunning legacy 
     '../state/stateProposalSourceQuality':{normalizeContentProvenance:()=> 'confirmed'},
     './artifactSync/ChapterArtifactSyncResult':{ChapterArtifactContentVersionError:class extends Error{}},
     './artifactSync/ChapterArtifactContentVersion':version,'./artifactSync/context':{},'./artifactSync/facts':writer,
+    './artifactSync/timelineFromArtifactDelta':{prepareArtifactTimelineInput:async()=>({timelineExtractionEnabled:false,timelineContextText:''})},
     '../characters/locations':{},'../state/context/ChapterStateBoundary':{},
   });
   const result=await new ChapterArtifactDeltaService().applyChapterArtifactConsumer({novelId:'n',chapterId:'c',content,contentHash:version.buildChapterArtifactContentHash(content),consumer:'summary_facts',artifactSyncPolicy:'director_v2',
@@ -57,7 +59,7 @@ test('V2 working drafts do not schedule premature or duplicate embeddings; V1 in
     '../../../db/prisma':{prisma:{consistencyFact:{findMany:async()=>{legacyFactReads++;return [];}}}},
     '../../../db/sqliteRetry':{},'../../rag':{ragServices:{ragIndexService:{enqueueUpsert:async(type,id)=>queued.push([type,id])}}},
     '../novelP0Utils':{},'./ChapterArtifactBackgroundSyncService':{},'./ChapterArtifactDeltaService':{buildContentHash:()=> 'hash'},
-    './artifactSync/ChapterArtifactSyncResult':resultModule,'./lifecycle':{chapterLifecycleService:{}},
+    './artifactSync/ChapterArtifactSyncResult':resultModule,'./artifactSync/timelineFromArtifactDelta':{},'./lifecycle':{chapterLifecycleService:{}},
   });
   const service=new ChapterArtifactSyncService();
   let legacyTimelineWrites=0;
@@ -91,6 +93,7 @@ test('notify failures do not block V2 summary and fact persistence',async()=>{
     '../ChapterArtifactContentVersion':version,
   });
   const {ChapterArtifactDeltaService}=loadRuntimeSource('ChapterArtifactDeltaService.ts',{
+    '@ai-novel/shared/characters':require('@ai-novel/shared/characters'),
     '../characters/forwardAdjustments/chapterFields':{},
     '../characters/appearances':{characterAppearanceService:{applyFinalChapter:async()=>{throw Error('fact writing must not write appearances');}}},
     '../../../db/prisma':{prisma},'../../../prompting/core/promptRunner':{},
@@ -103,6 +106,7 @@ test('notify failures do not block V2 summary and fact persistence',async()=>{
     '../state/stateProposalSourceQuality':{normalizeContentProvenance:()=> 'confirmed'},
     './artifactSync/ChapterArtifactSyncResult':{ChapterArtifactContentVersionError:class extends Error{}},
     './artifactSync/ChapterArtifactContentVersion':version,'./artifactSync/context':{},'./artifactSync/facts':writer,
+    './artifactSync/timelineFromArtifactDelta':{prepareArtifactTimelineInput:async()=>({timelineExtractionEnabled:false,timelineContextText:''})},
     '../characters/locations':{},'../state/context/ChapterStateBoundary':{},
   });
   const result=await new ChapterArtifactDeltaService().applyChapterArtifactConsumer({novelId:'n',chapterId:'c',content,contentHash:version.buildChapterArtifactContentHash(content),consumer:'summary_facts',artifactSyncPolicy:'director_v2',

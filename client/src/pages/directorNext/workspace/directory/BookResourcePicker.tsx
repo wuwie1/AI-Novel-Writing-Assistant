@@ -1,10 +1,11 @@
+import { i18n as uiI18n, useTranslation as useUiTranslation, toUiText as uiTextValue } from "@/i18n";
 import type { ReactNode } from "react";
 import { EntityDirectory } from "@/platform";
 import type { Selection, WorkspaceBook } from "../model";
 import { sameSelection } from "../planning";
 
 const categories = {
-  chapter: "正文", volume: "分卷", beat: "节奏段", plan: "规划章节", character: "角色",
+  production_flow: "创作流程", chapter: "正文", volume: "分卷", beat: "节奏段", plan: "规划章节", character: "角色",
   story: "故事规划", world: "世界设定", world_map: "世界地图", character_graph: "关系图",
   character_timeline: "角色时间线", foreshadowing: "伏笔", resources: "背包与资源",
   characters: "角色阵容", volumes: "分卷规划总览",
@@ -51,6 +52,7 @@ export function BookResourcePicker({ book, selected, category, unavailable, onSe
   book: WorkspaceBook; selected: Selection; category: Category | null; unavailable: boolean;
   onSelect: (selection: Selection) => void; onEmpty: (category: Category) => void; children: ReactNode;
 }) {
+  useUiTranslation("directorNext");
   const kind = category ?? (selected.kind === "character_resources" ? "resources" : selected.kind);
   const rows = entries(book, kind);
   const current = rows?.find(row => sameSelection(row.value, selected));
@@ -61,13 +63,13 @@ export function BookResourcePicker({ book, selected, category, unavailable, onSe
     else if (kind !== "beat" && kind !== "plan" && kind !== "volume" && kind !== "chapter" && kind !== "character") onSelect({kind});
   }
   return <>
-    <div className="mac-view-links"><label>本书资料 <select aria-label="本书资料类型" value={kind} onChange={e => choose(e.target.value as Category)}>
+    <div className="mac-view-links"><label>{(uiI18n.t("bookMaterials", {ns: "directorNext"}) + " ")}<select aria-label={uiI18n.t("bookMaterialTypes", {ns: "workspace"})} value={kind} onChange={e => choose(e.target.value as Category)}>
       {Object.entries(categories).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
     </select></label></div>
     {rows && <EntityDirectory collection={`director:${book.novel.id}:${kind}`} title={categories[kind]}
       selection={current && !unavailable ? JSON.stringify(current.value) : null}
       rows={rows.map(row => ({id: JSON.stringify(row.value), label: row.label, group: row.group}))}
       onSelect={id => { const row = rows.find(item => JSON.stringify(item.value) === id); if (row) onSelect(row.value); }}/>}
-    {unavailable || (rows && !current) ? <p>请从目录选择本书已保存的{categories[kind]}。{rows?.length ? <button onClick={() => choose(kind)}>查看第一项</button> : null}</p> : children}
+    {unavailable || (rows && !current) ? <p>{uiI18n.t("selectSavedMaterial", {ns: "workspace"})}{categories[kind]}。{rows?.length ? <button onClick={() => choose(kind)}>{uiI18n.t("viewFirstItem", {ns: "workspace"})}</button> : null}</p> : children}
   </>;
 }

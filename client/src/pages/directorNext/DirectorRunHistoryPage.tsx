@@ -1,4 +1,6 @@
 import { EntityDirectory, useEntityListHost, useRouteFields } from "@/platform";
+import UiText from "@/components/i18n/LocalizedText";
+import { i18n as uiI18n, useTranslation as useUiTranslation, toUiText as uiTextValue } from "@/i18n";
 import {InvocationUsageList} from "@/components/directorNext/usage";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -9,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import {directorPollInterval} from "./polling";
 
 export default function DirectorRunHistoryPage() {
+  useUiTranslation("directorNext");
   const host = useEntityListHost();
   const [params, update] = useRouteFields();
   const [webAttention, setWebAttention] = useState(false);
@@ -22,25 +25,25 @@ export default function DirectorRunHistoryPage() {
     ...(needsAttention ? [] : previous.map(r => ({ id:"v1:"+r.runId, label:r.headline, description:r.statusLabel, group:"历史创作" })))];
   const run = params.get("runId");
   const old = params.get("version") === "v1";
-  const controls = <><label><input type="checkbox" checked={needsAttention} onChange={e => setNeedsAttention(e.target.checked)}/> 只看需要处理</label>
-    <Button variant="ghost" disabled={query.isFetching} onClick={() => {void query.refetch();void legacy.refetch();}}>刷新记录</Button></>;
+  const controls = <><label><input type="checkbox" checked={needsAttention} onChange={e => setNeedsAttention(e.target.checked)}/> {(" " + uiI18n.t("onlyNeedsAttention", {ns: "directorNext"}))}</label>
+    <Button variant="ghost" disabled={query.isFetching} onClick={() => {void query.refetch();void legacy.refetch();}}>{uiI18n.t("refreshRecords", {ns: "directorNext"})}</Button></>;
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <header className="flex flex-wrap justify-between gap-4 border-b border-border/60 pb-5">
-        <div><h1 className="text-2xl font-semibold">导演运行记录</h1><p className="mt-2 text-sm text-muted-foreground">查看创作进度和异常，打开对应小说导演台处理下一步。</p></div>
-        <Button asChild variant="outline"><Link to="/lab/director/preview">查看状态预览</Link></Button>
+        <div><h1 className="text-2xl font-semibold">{uiI18n.t("directorRunHistoryTitle", {ns: "directorNext"})}</h1><p className="mt-2 text-sm text-muted-foreground">{uiI18n.t("runHistoryDescription", {ns: "directorNext"})}</p></div>
+        <Button asChild variant="outline"><Link to="/lab/director/preview">{uiI18n.t("viewStatusPreview", {ns: "directorNext"})}</Link></Button>
       </header>
-      <EntityDirectory collection="director-runs" title="导演运行记录" selection={run ? (old ? "v1:" : "v2:")+run : null}
+      <EntityDirectory collection="director-runs" title={uiI18n.t("directorRunHistoryTitle", {ns: "directorNext"})} selection={run ? (old ? "v1:" : "v2:")+run : null}
         rows={rows} tools={controls} pending={query.isPending} error={query.isError && !rows.length} retry={() => void query.refetch()}
         onSelect={id => update({runId:id.slice(3),version:id.startsWith("v1:") ? "v1" : null})} inline={<div>{controls}</div>}/>
-      {host && !run && <p>选择一次导演运行查看详情。</p>}
-      {legacy.isError && !needsAttention && <p role="alert">历史创作读取失败。<button onClick={() => void legacy.refetch()}>重新读取</button></p>}
-      {host && run && !(old ? previous : current).some(r=>r.runId===run) && !query.isFetching && !legacy.isFetching && <p>当前记录未在已读取范围内。<button onClick={() => update({ runId:null,version:null,attention:null },true)}>查看全部记录</button></p>}
-      {query.data?.warnings?.length ? <p role="status" className="text-sm text-muted-foreground">有 {query.data.warnings.length} 条创作记录暂时无法读取，其他记录仍可查看。</p> : null}
-      {query.isLoading ? <p className="text-sm text-muted-foreground">正在读取运行记录…</p> : query.isError ? <p role="alert" className="text-sm text-destructive">{query.error instanceof Error ? query.error.message : "读取失败，请重新读取。"}</p> : !query.data?.data?.length ? <p className="py-8 text-sm text-muted-foreground">没有符合条件的创作记录。</p> : (
-        <ul className="divide-y divide-border/60">{current.filter(r => !host || (!old && r.runId === run)).map((record) => <li key={record.runId} className="flex flex-wrap items-start justify-between gap-4 py-5"><div className="min-w-0 flex-1"><p className="text-xs text-muted-foreground">{record.statusLabel} · {record.progressLabel}</p><p className="mt-1 text-sm font-medium">{record.headline}</p>{record.detail ? <p className="mt-2 text-sm text-muted-foreground">{record.detail}</p> : null}<InvocationUsageList runId={record.runId}/></div><Button asChild variant="ghost" size="sm"><Link to={record.directorRoute}>打开小说导演台</Link></Button></li>)}</ul>
+      {host && !run && <p>{uiI18n.t("selectDirectorRun", {ns: "workspace"})}</p>}
+      {legacy.isError && !needsAttention && <p role="alert">{uiI18n.t("historyUnavailable", {ns: "workspace"})}<button onClick={() => void legacy.refetch()}>{uiI18n.t("reload", {ns: "manuscript"})}</button></p>}
+      {host && run && !(old ? previous : current).some(r=>r.runId===run) && !query.isFetching && !legacy.isFetching && <p>{uiI18n.t("recordOutsideRange", {ns: "workspace"})}<button onClick={() => update({ runId:null,version:null,attention:null },true)}>{uiI18n.t("allRecords", {ns: "workspace"})}</button></p>}
+      {query.data?.warnings?.length ? <p role="status" className="text-sm text-muted-foreground"><UiText namespace="directorNext" messageKey="unreadableRecordsWarning" values={{length: (query.data.warnings.length)}} /></p> : null}
+      {query.isLoading ? <p className="text-sm text-muted-foreground">{uiI18n.t("loadingRunHistory", {ns: "directorNext"})}</p> : query.isError ? <p role="alert" className="text-sm text-destructive">{query.error instanceof Error ? query.error.message : uiI18n.t("loadFailedRetry", {ns: "directorNext"})}</p> : !query.data?.data?.length ? <p className="py-8 text-sm text-muted-foreground">{uiI18n.t("noMatchingRecords", {ns: "directorNext"})}</p> : (
+        <ul className="divide-y divide-border/60">{current.filter(r => !host || (!old && r.runId === run)).map((record) => <li key={record.runId} className="flex flex-wrap items-start justify-between gap-4 py-5"><div className="min-w-0 flex-1"><p className="text-xs text-muted-foreground">{record.statusLabel} · {record.progressLabel}</p><p className="mt-1 text-sm font-medium">{record.headline}</p>{record.detail ? <p className="mt-2 text-sm text-muted-foreground">{record.detail}</p> : null}<InvocationUsageList runId={record.runId}/></div><Button asChild variant="ghost" size="sm"><Link to={record.directorRoute}>{uiI18n.t("openNovelDirectorWorkspace", {ns: "directorNext"})}</Link></Button></li>)}</ul>
       )}
-      {(!needsAttention || (host && old)) && previous.some(r => !host || (old && r.runId === run)) ? <section className="border-t border-border/60 pt-5"><h2 className="text-sm font-semibold">历史创作</h2><ul className="divide-y divide-border/50">{previous.filter(r => !host || old && r.runId === run).map(record=><li key={record.runId} className="flex items-center justify-between gap-3 py-4"><div><p className="text-xs text-muted-foreground">{record.statusLabel} · {record.progressLabel}</p><p className="mt-1 text-sm">{record.headline}</p></div><Button asChild variant="ghost" size="sm"><Link to={record.sourceRoute}>打开小说</Link></Button></li>)}</ul></section>:null}
+      {(!needsAttention || (host && old)) && previous.some(r => !host || (old && r.runId === run)) ? <section className="border-t border-border/60 pt-5"><h2 className="text-sm font-semibold">{uiI18n.t("legacyCreations", {ns: "directorNext"})}</h2><ul className="divide-y divide-border/50">{previous.filter(r => !host || old && r.runId === run).map(record=><li key={record.runId} className="flex items-center justify-between gap-3 py-4"><div><p className="text-xs text-muted-foreground">{record.statusLabel} · {record.progressLabel}</p><p className="mt-1 text-sm">{record.headline}</p></div><Button asChild variant="ghost" size="sm"><Link to={record.sourceRoute}>{uiI18n.t("openNovel", {ns: "directorNext"})}</Link></Button></li>)}</ul></section>:null}
     </div>
   );
 }

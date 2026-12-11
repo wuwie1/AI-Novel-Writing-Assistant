@@ -19,6 +19,7 @@ import {
   ChapterTaskSheetQualityGateService,
   ChapterTaskSheetQualityGateError,
 } from "../ChapterTaskSheetQualityGateService";
+import { recordChapterExecutionContinuityAssessment } from "./continuity/ChapterExecutionContinuityReview";
 import type {
   VolumeGenerateOptions,
   VolumeGenerationNovel,
@@ -88,11 +89,14 @@ export async function generateChapterTaskSheetDetail(params: {
     detailMode: "task_sheet";
   };
   options: VolumeGenerateOptions;
+  pageContract?: {stale: boolean; approvedTaskSheet?: string};
 }): Promise<ContractResult> {
   const existingChapter = params.promptInput.targetChapter;
+  const approvedTaskSheet = params.pageContract?.approvedTaskSheet;
   const retained = retainedOutlineChapterFields(existingChapter.id);
   if (
     !params.options.forceRegenerate &&
+    !params.pageContract?.stale &&
     !params.promptInput.guidance?.trim()
     && canReuseChapterExecutionContract({
       novelId: params.promptInput.workspace.novelId,
@@ -125,9 +129,33 @@ export async function generateChapterTaskSheetDetail(params: {
   };
   let lastError: Error | null = null;
   let qualityFeedback: string | null = null;
-  let usable: {value: ContractResult; report: QualityEvent} | null = null;
+  let usable: {
+    value: ContractResult;
+    report: QualityEvent;
+    candidate: import("@ai-novel/shared/types/chapterTaskSheetQuality").ChapterExecutionContractQualityCandidate;
+  } | null = null;
   const qualityGate = new ChapterTaskSheetQualityGateService(params.options.chapterContractPorts?.semanticAssessor);
   const publish = async (saved: NonNullable<typeof usable>) => {
+    if (
+      !params.options.chapterContractPorts
+      && saved.report.assessment
+      && saved.candidate.previousChapterResult?.content?.trim()
+      && params.options.provider
+      && params.options.model
+    ) {
+      await recordChapterExecutionContinuityAssessment(
+        {
+          ...saved.candidate,
+          chapterId: params.promptInput.targetChapter.chapterId || saved.candidate.chapterId,
+        },
+        {
+          provider: params.options.provider,
+          model: params.options.model,
+          mode: params.options.chapterTaskSheetQualityMode,
+        },
+        saved.report.assessment,
+      ).catch(() => undefined);
+    }
     await params.options.onChapterTaskSheetQuality?.(saved.report);
     return saved.value;
   };
@@ -135,12 +163,13 @@ export async function generateChapterTaskSheetDetail(params: {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     params.options.signal?.throwIfAborted();
     try {
-      const promptInput = qualityFeedback
+      const promptInput = qualityFeedback || approvedTaskSheet
         ? {
           ...params.promptInput,
           guidance: [
             params.promptInput.guidance?.trim(),
-            `上一版章节执行合同未通过质量门禁：${qualityFeedback}`,
+            approvedTaskSheet && `按作者本次采纳的任务单重新准备场景卡，原样保留该任务单：\n${approvedTaskSheet}`,
+            qualityFeedback && `上一版章节执行合同未通过质量门禁：${qualityFeedback}`,
           ].filter(Boolean).join("\n"),
         }
         : params.promptInput;
@@ -170,6 +199,7 @@ export async function generateChapterTaskSheetDetail(params: {
       }
       const purpose = retained?.purpose ?? generated.output.purpose;
       const payoffRefs = retained ? [...new Set([...retained.payoffRefs, ...generated.output.payoffRefs])] : generated.output.payoffRefs;
+      const taskSheet = approvedTaskSheet ?? generated.output.taskSheet.trim();
       const scenePlan = normalizeChapterScenePlan(
         {
           scenes: generated.output.sceneCards,
@@ -178,7 +208,7 @@ export async function generateChapterTaskSheetDetail(params: {
         generated.output.targetWordCount ?? promptInput.targetChapter.targetWordCount,
       );
       let assessment: QualityEvent["assessment"];
-      const quality = await qualityGate.evaluate({
+      const qualityCandidate = {
         sourceChapterContract,
         styleContract: existingChapter.styleContract,
         previousChapterResult: promptInput.previousChapterResult,
@@ -197,9 +227,10 @@ export async function generateChapterTaskSheetDetail(params: {
         targetWordCount: generated.output.targetWordCount,
         mustAvoid: generated.output.mustAvoid,
         payoffRefs,
-        taskSheet: generated.output.taskSheet,
+        taskSheet,
         sceneCards: serializeChapterScenePlan(scenePlan),
-      }, {
+      };
+      const quality = await qualityGate.evaluate(qualityCandidate, {
         mode: params.options.chapterTaskSheetQualityMode,
         onEvaluated: event => {assessment = event.assessment;},
         provider: params.options.provider,
@@ -220,17 +251,33 @@ export async function generateChapterTaskSheetDetail(params: {
         targetWordCount: generated.output.targetWordCount,
         mustAvoid: generated.output.mustAvoid.trim(),
         payoffRefs,
-        taskSheet: [generated.output.taskSheet.trim(), ...(guidance.length ? [
-          "本章规划核对指导（写作、审校与修文共同遵守；优先保持前文事实，不得为修复而提前越章）：",
-          ...[...new Set(guidance)].map(item => `- ${item}`),
-        ] : [])].join("\n"),
+        // Detailed review guidance remains in the published quality report.
+        taskSheet,
         sceneCards: serializeChapterScenePlan(scenePlan),
       };
-      usable = {value, report: {chapterId: promptInput.targetChapter.id, chapterOrder: promptInput.targetChapter.chapterOrder,
-        result: quality, assessment}};
+      usable = {
+        value,
+        candidate: qualityCandidate,
+        report: {
+          chapterId: promptInput.targetChapter.id,
+          chapterOrder: promptInput.targetChapter.chapterOrder,
+          result: quality,
+          assessment,
+        },
+      };
       // Share the existing two-attempt allowance with shape repair; never add a third generation.
-      if (attempt === 0 && params.options.chapterTaskSheetQualityMode === "full_book_autopilot"
-        && assessment?.recommendedHandling === "repair_contract") {
+      const maxQualityRepairAttempts = Math.max(0, params.options.maxQualityRepairAttempts ?? 1);
+      const hasActionableRepairNeed = Boolean(
+        assessment?.recommendedHandling === "repair_contract"
+        && (
+          assessment.verdict !== "usable"
+          || !assessment.safeToSync
+          || assessment.issues.some((issue) => issue.severity !== "low")
+        ),
+      );
+      if (attempt === 0 && maxQualityRepairAttempts > 0
+        && params.options.chapterTaskSheetQualityMode === "full_book_autopilot"
+        && hasActionableRepairNeed) {
         qualityFeedback = [quality.summary, ...guidance].join("\n");
         continue;
       }

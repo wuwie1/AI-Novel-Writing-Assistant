@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const ts = require('typescript');
+const ts = require('typescript-legacy');
 
 // No production database or paid model can cross this test's import boundary.
 function loadSource(filename, imports) {
@@ -213,6 +213,7 @@ function mindFixture() {
   }};
   db.$transaction = async callback => callback(db);
   const {CharacterMindService} = loadSource('services/novel/characterMind/CharacterMindService.ts', {
+    '@ai-novel/shared/characters': {createCharacterNameIndex: () => {throw new Error('existing minds must not need name resolution');}},
     '../../../db/prisma': {prisma: db},
     '../runtime/artifactSync/contracts': {ChapterArtifactContentVersionError: class extends Error {}},
     '../../../prompting/core/promptRunner': {runStructuredPrompt: async () => {throw new Error('completed minds must not trigger a model call');}},

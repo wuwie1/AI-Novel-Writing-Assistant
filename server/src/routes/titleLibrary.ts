@@ -1,3 +1,4 @@
+import { WRITING_LANGUAGES } from "@ai-novel/shared/types/novel";
 import { Router } from "express";
 import type { ApiResponse } from "@ai-novel/shared/types/api";
 import { z } from "zod";
@@ -25,7 +26,7 @@ const idParamsSchema = z.object({
 });
 
 const createTitleSchema = z.object({
-  title: z.string().trim().min(1).max(40),
+  title: z.string().trim().min(1).max(120),
   description: z.string().trim().max(400).nullable().optional(),
   clickRate: z.number().min(0).max(100).nullable().optional(),
   keywords: z.string().trim().max(400).nullable().optional(),
@@ -33,6 +34,7 @@ const createTitleSchema = z.object({
 });
 
 const generateTitleSchema = z.object({
+  writingLanguage: z.enum(WRITING_LANGUAGES).optional(),
   mode: z.enum(["brief", "adapt"]),
   brief: z.string().trim().max(2000).optional(),
   referenceTitle: z.string().trim().max(120).optional(),

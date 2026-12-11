@@ -5,6 +5,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { getChapterEditorWorkspace, getNovelDetail } from "@/api/novel";
 import { queryKeys } from "@/api/queryKeys";
+import { useTranslation } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { stripLegacyTaskUrlParams } from "@/lib/legacyTaskUrlParams";
 import ChapterEditorShell from "./components/chapterEditor/ChapterEditorShell";
@@ -18,6 +19,7 @@ function PageStateCard(props: { message: string }) {
 }
 
 export default function NovelChapterEdit() {
+  const { t } = useTranslation(["chapterEditor", "promptWorkbench"]);
   const { id = "", chapterId = "" } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -61,7 +63,7 @@ export default function NovelChapterEdit() {
   if (novelDetailQuery.isLoading && !detail) {
     return (
       <div className="flex h-full min-h-0 flex-col gap-4">
-        {directory}<PageStateCard message="正在加载章节编辑器..." />
+        {directory}<PageStateCard message={t("loadingEditor")} />
       </div>
     );
   }
@@ -69,7 +71,7 @@ export default function NovelChapterEdit() {
   if (novelDetailQuery.isError) {
     return (
       <div className="flex h-full min-h-0 flex-col gap-4">
-        {directory}<PageStateCard message="章节数据加载失败，请刷新后重试。" />
+        {directory}<PageStateCard message={t("loadChapterFailed")} />
       </div>
     );
   }
@@ -77,7 +79,7 @@ export default function NovelChapterEdit() {
   if (!chapter) {
     return (
       <div className="flex h-full min-h-0 flex-col gap-4">
-        {directory}<PageStateCard message="没有找到对应章节，可能已被删除或当前链接不完整。" />
+        {directory}<PageStateCard message={t("chapterNotFound")} />
       </div>
     );
   }
@@ -91,7 +93,7 @@ export default function NovelChapterEdit() {
           <Button asChild size="sm" variant="outline">
             <Link to={`/prompt-workbench?experience=writing&novelId=${encodeURIComponent(id)}&chapterId=${encodeURIComponent(chapterId)}`}>
               <FlaskConical className="mr-2 h-4 w-4" />
-              正文效果实验室
+              {t("presentation.proseWritingLab", { ns: "promptWorkbench" })}
             </Link>
           </Button>
         )}

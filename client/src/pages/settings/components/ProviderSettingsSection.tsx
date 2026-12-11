@@ -1,3 +1,6 @@
+import type { UiMessage } from "@ai-novel/shared/types/api";
+import UiText from "@/components/i18n/LocalizedText";
+import { i18n as uiI18n, useTranslation as useUiTranslation, toUiText as uiTextValue } from "@/i18n";
 import { useMemo, useState } from "react";
 import { Monitor, Plus, PlugZap, ServerCog, Sparkles } from "lucide-react";
 import type { LLMProvider, ReasoningEffort } from "@ai-novel/shared/types/llm";
@@ -29,9 +32,10 @@ export default function ProviderSettingsSection(props: {
   onRefreshModels: (provider: LLMProvider) => void;
   onRefreshBalance: (provider: LLMProvider) => void;
   onSetReasoning: (provider: LLMProvider, reasoningEnabled: boolean, reasoningEffort?: ReasoningEffort) => void;
-  onSetHiddenModels: (provider: LLMProvider, hiddenModels: string[], message: string) => void;
+  onSetHiddenModels: (provider: LLMProvider, hiddenModels: string[], message: UiMessage) => void;
   removingProvider?: string;
 }) {
+  useUiTranslation("settingsPages");
   const {
     embedded = false, selectedProvider,
     providers,
@@ -94,18 +98,15 @@ export default function ProviderSettingsSection(props: {
           </div>
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <CardTitle>模型厂商</CardTitle>
-              <Badge variant={visibleViewModels.length ? "default" : "outline"}>{visibleViewModels.length} 个厂商</Badge>
+              <CardTitle>{uiI18n.t("modelProviderLabel", {ns: "settingsPages"})}</CardTitle>
+              <Badge variant={visibleViewModels.length ? "default" : "outline"}><UiText namespace="settingsPages" messageKey="availableConnections" values={{length: (visibleViewModels.length)}} /></Badge>
             </div>
-          <CardDescription className={AUTO_DIRECTOR_MOBILE_CLASSES.wrapText}>
-              添加一个可用文本模型后就能开始创作；路由和高级参数可按需再设置。
-          </CardDescription>
+          <CardDescription className={AUTO_DIRECTOR_MOBILE_CLASSES.wrapText}>{uiI18n.t("addAWorkingTextModelToStartWritingConfigure", {ns: "settingsPages"})}</CardDescription>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button className={AUTO_DIRECTOR_MOBILE_CLASSES.fullWidthAction} onClick={() => setIsAddProviderOpen(true)}>
-            <Plus className="h-4 w-4" /> 添加厂商
-          </Button>
+            <Plus className="h-4 w-4" /> {(" " + uiI18n.t("addProvider", {ns: "settingsPages"}))}</Button>
         </div>
       </CardHeader>
       <CardContent className={cn("grid min-w-0 gap-4 pt-5 md:grid-cols-2", embedded && "px-0 pb-0")}>
@@ -127,15 +128,15 @@ export default function ProviderSettingsSection(props: {
         {!visibleViewModels.length ? (
           <div className="rounded-xl border border-dashed bg-background/70 p-6 text-center text-sm text-muted-foreground md:col-span-2">
             <PlugZap className="mx-auto mb-3 h-6 w-6 text-primary" />
-            <div className="font-medium text-foreground">还没有可用的模型连接</div>
-            <div className="mt-1">选择内置厂商、自定义服务或本机模型，配置第一个文本模型。</div>
+            <div className="font-medium text-foreground">{uiI18n.t("noModelConnectionsAvailable", {ns: "settingsPages"})}</div>
+            <div className="mt-1">{uiI18n.t("firstModelHelp", {ns: "workspace"})}</div>
           </div>
         ) : null}
       </CardContent>
       <Dialog open={isAddProviderOpen} onOpenChange={setIsAddProviderOpen}>
         <AppDialogContent
-          title="添加模型厂商"
-          description="选择内置厂商、自定义服务，或通过本机代理连接模型。"
+          title={uiI18n.t("addModelProvider", {ns: "settingsPages"})}
+          description={uiI18n.t("selectModelSource", {ns: "workspace"})}
           className="max-w-2xl"
         >
           <div className="grid gap-3 sm:grid-cols-2">
@@ -150,7 +151,7 @@ export default function ProviderSettingsSection(props: {
                 }}
               >
                 <div className="flex items-center gap-2 font-medium"><PlugZap className="h-4 w-4 text-primary" /> {provider.name}</div>
-                <div className="mt-2 text-xs text-muted-foreground">推荐模型：{provider.defaultModel}</div>
+                <div className="mt-2 text-xs text-muted-foreground"><UiText namespace="settingsPages" messageKey="recommendedModel" values={{defaultModel: (provider.defaultModel)}} /></div>
               </button>
             ))}
             <button
@@ -161,8 +162,8 @@ export default function ProviderSettingsSection(props: {
                 onCreateCustomProvider();
               }}
             >
-              <div className="flex items-center gap-2 font-medium"><ServerCog className="h-4 w-4 text-primary" /> 自定义厂商</div>
-              <div className="mt-2 text-xs text-muted-foreground">连接任意 OpenAI 兼容服务。</div>
+              <div className="flex items-center gap-2 font-medium"><ServerCog className="h-4 w-4 text-primary" /> {(" " + uiI18n.t("customProvider", {ns: "settingsPages"}))}</div>
+              <div className="mt-2 text-xs text-muted-foreground">{uiI18n.t("connectToAnOpenaiCompatibleService", {ns: "settingsPages"})}</div>
             </button>
             <button
               type="button"
@@ -172,12 +173,12 @@ export default function ProviderSettingsSection(props: {
                 onCreateLocalModel();
               }}
             >
-              <div className="flex items-center gap-2 font-medium"><Monitor className="h-4 w-4 text-primary" /> 添加本机模型</div>
-              <div className="mt-2 text-xs text-muted-foreground">通过 SSH 通道连接你电脑上的模型代理。</div>
+              <div className="flex items-center gap-2 font-medium"><Monitor className="h-4 w-4 text-primary" /> {(" " + uiI18n.t("addLocalModel", {ns: "workspace"}))}</div>
+              <div className="mt-2 text-xs text-muted-foreground">{uiI18n.t("connectViaSsh", {ns: "workspace"})}</div>
             </button>
           </div>
           {!addableBuiltIns.length ? (
-            <div className="mt-3 text-sm text-muted-foreground">可继续添加自定义厂商或本机模型。</div>
+            <div className="mt-3 text-sm text-muted-foreground">{uiI18n.t("moreProviders", {ns: "workspace"})}</div>
           ) : null}
         </AppDialogContent>
       </Dialog>

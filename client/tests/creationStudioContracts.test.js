@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 import { QueryClient } from "@tanstack/react-query";
+import { i18n as uiI18n } from "../src/i18n/index.ts";
 import { BOOK_ANALYSIS_PRESETS, BOOK_ANALYSIS_SECTIONS } from "@ai-novel/shared/types/bookAnalysis";
+import { creativeCarryoverClosenessModeSchema } from "@ai-novel/shared/types/creativeCarryoverContract";
 import { isReadableBookAnalysisSection } from "../src/pages/bookAnalysis/bookAnalysisWorkspaceViewModel.ts";
 
 const routerSource = fs.readFileSync(new URL("../src/router/index.tsx", import.meta.url), "utf8");
@@ -35,24 +37,24 @@ test("direction confirmation reuses a stable idempotency key", () => {
 });
 
 test("short story entry sits beside auto director and explicitly prefers short form", () => {
-  assert.match(novelListHeaderSource, /AI 自动导演开书|PRIMARY_CREATE_LABEL/);
-  assert.match(novelListHeaderSource, /创作短篇/);
-  assert.match(homeStarterSource, /自动导演写长篇/);
-  assert.match(homeStarterSource, /创作一篇短篇/);
+  assert.match(novelListHeaderSource, /getPrimaryCreateLabel\(\)/);
+  assert.match(novelListHeaderSource, /uiI18n\.t\("createAShortStory"/);
+  assert.match(homeStarterSource, /<Link to=\{DIRECTOR_CREATE_LINK\}[\s\S]*?"createLongNovel"/);
+  assert.match(homeStarterSource, /<Link to=\{SHORT_STORY_CREATE_LINK\}[\s\S]*?"createShortStory"/);
   assert.match(createSource, /preferredNarrativeForm: shortStoryEntry \? "short_story" : undefined/);
 });
 
 test("creation entry uses a focused editorial canvas instead of a stacked form card", () => {
-  assert.match(createSource, /从一个念头，抵达完整短篇/);
-  assert.match(createSource, /故事从哪里开始？/);
-  assert.match(createSource, /生成创作方向/);
+  assert.match(createSource, /"fromIdeaToShortStory"/);
+  assert.match(createSource, /"whereStoryBegins"/);
+  assert.match(createSource, /"generateCreationDirections"/);
   assert.match(createSource, /aria-labelledby="creation-idea-heading"/);
   assert.match(createSource, /max-w-4xl/);
   assert.match(createSource, /min-h-\[180px\]/);
-  assert.match(createSource, /目标平台/);
+  assert.match(createSource, /"targetPlatform"/);
   assert.match(createSource, /writingPlatformPreference: initialPlatformPreference/);
   assert.match(createSource, /from "@\/components\/ui\/select"/);
-  assert.match(createSource, /<SelectTrigger aria-label="选择目标平台"/);
+  assert.match(createSource, /<SelectTrigger aria-label=\{uiI18n\.t\("selectTargetPlatform"/);
   assert.doesNotMatch(createSource, /CardHeader|CardTitle/);
 });
 
@@ -60,13 +62,13 @@ test("a ready reference can generate directions without an idea but original cre
   assert.match(createSource, /const canGenerateWithoutIdea = referenceRequested && referenceSelectionReady/);
   assert.match(createSource, /disabled=\{\(!idea\.trim\(\) && !canGenerateWithoutIdea\)/);
   assert.match(createSource, /!referenceUnavailable && Boolean\(referenceGoal\.trim\(\)\) && referenceSections\.length > 0/);
-  assert.match(createSource, /可不填脑洞，AI 会按参考目标生成原创短篇方向/);
+  assert.match(createSource, /"referenceIdeaOptionalHint"/);
 });
 
 test("short story studio keeps internal production language out of the primary reading surface", () => {
-  assert.match(storySource, /完整成稿/);
-  assert.match(storySource, /直接编辑/);
-  assert.match(storySource, /继续生成/);
+  assert.match(storySource, /uiI18n\.t\("completeDraft"/);
+  assert.match(storySource, /uiI18n\.t\("editDirectly"/);
+  assert.match(storySource, /uiI18n\.t\("continueGeneration"/);
   assert.doesNotMatch(storySource, />checkpoint<|>replan_required<|>short_story_draft</);
 });
 
@@ -84,7 +86,7 @@ function interpretCallback(name, context) {
   const callback = createSource.slice(start, end)
     .replace(new RegExp(`^\\s*${name}: `), "")
     .replace(/,\s*$/, "");
-  return vm.runInNewContext(`(${callback})`, context);
+  return vm.runInNewContext(`(${callback})`, {uiI18n, ...context});
 }
 
 test("quick, standard and complete analyses default to exactly their readable generated sections", () => {
@@ -157,4 +159,37 @@ test("a failed same-task retry invalidates the existing task query", async () =>
   });
   await onError(new Error("network unavailable"));
   assert.deepEqual(Array.from(invalidatedKey), ["creation-studio", "task-1"]);
+});
+
+test("short-story creation and regeneration send the selected or restored reference closeness", () => {
+  const start = createSource.indexOf("  const requestedCloseness =");
+  const end = createSource.indexOf("\n  const requestedDocumentId", start);
+  assert.ok(start >= 0 && end > start);
+  const resolve = (mode, saved) => vm.runInNewContext(createSource.slice(start, end) + "\nreferenceClosenessMode;", {
+    searchParams: new URLSearchParams(mode ? {referenceClosenessMode: mode} : {}),
+    task: saved ? {referenceSelection: {closenessMode: saved}} : null,
+    creativeCarryoverClosenessModeSchema,
+  });
+  const mutationStart = createSource.indexOf("const interpretMutation");
+  const callbackStart = createSource.indexOf("mutationFn: ", mutationStart) + "mutationFn: ".length;
+  const callbackEnd = createSource.indexOf("    onSuccess:", callbackStart);
+  const callback = createSource.slice(callbackStart, callbackEnd).trim().replace(/,$/, "").replace(/ as const/g, "");
+  for (const expected of ["structure_only", "same_genre_skeleton"]) {
+    assert.equal(resolve(expected), expected);
+    assert.equal(resolve(undefined, expected), expected, "saved tasks retain the choice after URL parameters are cleared");
+    assert.equal(resolve("unknown", expected), expected, "an invalid query value cannot replace the saved choice");
+    for (const taskId of ["", "saved-task"]) {
+      let request;
+      const run = vm.runInNewContext(`(${callback})`, {
+        taskId, referenceRequested: true, referenceAnalysisId: "analysis", referenceDocumentId: "document",
+        referenceSections: ["plot_structure"], referenceGoal: "学习参考写法", referenceClosenessMode: resolve(expected),
+        writingLanguage: "zh-CN", targetWordCount: 3000, initialPlatformPreference: "ai_recommend",
+        shortStoryEntry: true, longNovelEntry: false, narrativeForm: "short_story", idea: "新故事",
+        interpretCreationIdea: input => {request = input;}, regenerateCreationDirections: (_id, input) => {request = input;},
+      });
+      run();
+      assert.equal(request.reference.closenessMode, expected);
+    }
+  }
+  assert.equal(resolve(undefined), undefined, "legacy references keep their existing unspecified mode");
 });

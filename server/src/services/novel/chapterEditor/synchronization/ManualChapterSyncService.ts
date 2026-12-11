@@ -1,3 +1,4 @@
+import {characterRenameBoundary} from "../../../../modules/novel/characters/renaming";
 import { randomUUID } from "node:crypto";
 import { claimManualChapterSyncLease } from "./ManualChapterSyncLease";
 import { syncChapterArtifacts } from "../application/ChapterArtifactProjectionService";
@@ -42,6 +43,8 @@ export class ManualChapterSyncService {
 
   private async execute(payload: ManualChapterSyncPayload): Promise<ChapterArtifactSyncResult> {
     const empty = { contentHash: payload.contentHash, completedArtifacts: [] };
+    const renameReason = await characterRenameBoundary(prisma, payload.novelId);
+    if (renameReason) return {...empty, status: "pending", reason: renameReason};
     const release = await claimManualChapterSyncLease(payload.novelId, payload.chapterId);
     if (!release) return {...empty, status: "pending", reason: "章节资料正在同步。"};
     try {
@@ -61,7 +64,7 @@ export class ManualChapterSyncService {
       if (!marker) return { ...empty, status: "completed", reason: "旧修订已被新正文替代。" };
       if (marker.status === "succeeded") return { ...empty, status: "completed", completedArtifacts: ["artifact_delta"] };
       const identity = { id: marker.id, metadataJson: JSON.stringify({...payload, attemptId: randomUUID()}) };
-      const claimed = await prisma.chapterArtifactSyncCheckpoint.updateMany({ where: { id: marker.id, metadataJson: marker.metadataJson,
+      const claimed = await prisma.chapterArtifactSyncCheckpoint.updateMany({ where: { id: marker.id, metadataJson: marker.metadataJson, status: marker.status,
         OR: [{ status: { not: "running" } }, { updatedAt: { lt: new Date(Date.now() - RUNNING_STALE_MS) } }] },
         data: { status: "running", metadataJson: identity.metadataJson, updatedAt: new Date() } });
       if (!claimed.count) return { ...empty, status: "pending", reason: "正文已保存，章节资料正在同步。" };
@@ -96,11 +99,11 @@ export class ManualChapterSyncService {
       } catch (error) {
         result = { ...empty, status: "failed", reason: error instanceof Error ? error.message : String(error) };
       } finally { clearInterval(heartbeat); }
-      await prisma.chapterArtifactSyncCheckpoint.updateMany({ where: identity, data: {
+      const settled = await prisma.chapterArtifactSyncCheckpoint.updateMany({ where: { ...identity, status: "running" }, data: {
         status: result.status === "completed" || result.status === "degraded" ? "succeeded" : "failed",
         metadataJson: JSON.stringify({ ...payload, result }), updatedAt: new Date(),
       } });
-      return result;
+      return settled.count ? result : { ...empty, status: "completed", reason: "旧修订已被新正文替代。" };
     } finally { await release(); }
   }
 

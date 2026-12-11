@@ -1,4 +1,4 @@
-import type { LLMProvider } from "./llm";
+import type { LLMProvider } from "./llm.js";
 
 export type CharacterCastRole =
   | "protagonist"
@@ -27,6 +27,7 @@ export interface CharacterHardFacts {
 export interface Character {
   id: string;
   name: string;
+  aliasesJson?: string;
   role: string;
   gender?: CharacterGender | null;
   castRole?: CharacterCastRole | null;

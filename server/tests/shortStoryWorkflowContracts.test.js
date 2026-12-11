@@ -53,11 +53,11 @@ test("all creation and short story prompts are registered structured assets", ()
   const assets = new Map(listRegisteredPromptAssets().map((asset) => [`${asset.id}@${asset.version}`, asset]));
   const keys = [
     "creation.intent.interpret@v3",
-    "creation.short_story.reference.extract@v1",
+    "creation.short_story.reference.extract@v2",
     "novel.short_story.plan@v4",
     "novel.short_story.segment.write@v7",
-    "novel.short_story.full.audit@v5",
-    "novel.short_story.patch.repair@v7",
+    "novel.short_story.full.audit@v6",
+    "novel.short_story.patch.repair@v9",
     "novel.short_story.revision.impact@v3",
   ];
 
@@ -73,6 +73,33 @@ test("all creation and short story prompts are registered structured assets", ()
   assert.ok(writer.slots?.length >= 7);
 });
 
+test("short-story and opening prompt declarations match their assets and workbench samples", () => {
+  const {promptAssetLoaderEntries} = require("../dist/prompting/registry/promptAssetLoaderEntries");
+  const {readCreationFlowTemplate} = require("../dist/prompting/workbench/creationFlow");
+  for (const key of ["creation.short_story.reference.extract@v2", "novel.short_story.patch.repair@v9", "novel.director.book_opening_agent@v2"]) {
+    const entry = promptAssetLoaderEntries.find(entry => entry.key === key);
+    assert.ok(entry, `missing declared loader ${key}`);
+    const asset = entry.load();
+    assert.equal(`${asset.id}@${asset.version}`, key, "registry self-healing must not hide stale declarations");
+    if (asset.id !== "novel.director.book_opening_agent") {
+      const sample = readCreationFlowTemplate(key);
+      assert.ok(sample, `missing workbench sample for ${key}`);
+      assert.equal(sample.version, asset.version);
+      assert.ok(sample.messages.every(message => message.content.trim()));
+    }
+  }
+});
+
+test("reference extraction follows each explicit closeness choice", () => {
+  const {shortStoryReferenceExtractPrompt} = require("../dist/prompting/prompts/creation/shortStoryReference.prompts");
+  const input = {idea: "全新短篇", goal: "学习参考写法", conclusions: []};
+  for (const closenessMode of ["structure_only", "same_genre_skeleton"]) {
+    const messages = shortStoryReferenceExtractPrompt.render({...input, closenessMode});
+    assert.equal(JSON.parse(messages[1].content).closenessMode, closenessMode);
+    assert.match(messages[0].content, closenessMode === "structure_only" ? /不得要求保持原书题材赛道/ : /保留原书的题材赛道/);
+  }
+});
+
 test("short story prompt contract targets completed Chinese web fiction instead of literary miniatures", () => {
   const promptSource = fs.readFileSync(
     path.join(SERVER_ROOT, "src", "prompting", "prompts", "shortStory", "shortStory.prompts.ts"),
@@ -86,7 +113,7 @@ test("short story prompt contract targets completed Chinese web fiction instead 
   assert.match(promptSource, /causalContract/);
   assert.match(promptSource, /不得在危机发生时突然新增万能道具/);
   assert.match(promptSource, /关键因果\/事实矛盾不得降级为普通建议/);
-  assert.match(promptSource, /手机阅读组织中文段落/);
+  assert.match(promptSource, /手机阅读组织段落/);
   assert.match(promptSource, /不得写成散文、纯文学小品或剧情梗概/);
   assert.match(promptSource, /productionFoundation/);
   assert.match(promptSource, /【创作底座】/);
@@ -136,6 +163,56 @@ test("short story audit cannot accept a draft with critical causal contradiction
     plan: { targetWordCount: 3000 },
     content: "正文".repeat(2500),
   }), /关键因果或事实问题/);
+});
+
+test("an expression-only audit cannot require replanning and records that it checked expression", () => {
+  const audit = listRegisteredPromptAssets().find((asset) => asset.id === "novel.short_story.full.audit");
+  const expressionIssue = {
+    code: "template_summary",
+    category: "style_expression",
+    severity: "standard",
+    description: "结尾的总结句过于模板化。",
+    affectedSegmentOrders: [1],
+  };
+  const result = {
+    decision: "replan_required",
+    summary: "表达需要修整。",
+    issues: [expressionIssue],
+  };
+  const input = {
+    content: "正文".repeat(1500),
+    plan: { targetWordCount: 3000, segments: [{ order: 1 }] },
+  };
+
+  assert.deepEqual(audit.postValidate(result, input), {
+    ...result,
+    decision: "patchable",
+    expressionReviewCompleted: true,
+  });
+  const mixed = audit.postValidate({
+    ...result,
+    issues: [expressionIssue, { ...expressionIssue, category: "story_structure" }],
+  }, input);
+  assert.equal(mixed.decision, "replan_required");
+  const tooLong = audit.postValidate(result, { ...input, content: "正文".repeat(2500) });
+  assert.ok(tooLong.issues.some((issue) => issue.code === "measured_length"));
+});
+
+test("short story repair validation and fallback reject patches outside the automatic scope", () => {
+  const asset = listRegisteredPromptAssets().find((item) => item.id === "novel.short_story.patch.repair");
+  const patch = { segmentOrder: 1, content: "正文".repeat(150) };
+  const valid = { patches: [patch], residualQualityDebt: [] };
+  const input = {
+    plan: { segments: [{ order: 1, targetWordCount: 300 }] },
+    segments: [{ order: 1, humanEdited: false }],
+    allowedSegmentOrders: [1, 3],
+  };
+  assert.equal(asset.postValidate(valid, input), valid);
+  for (const patches of [[{ ...patch, segmentOrder: 2 }], [patch, patch]]) {
+    const rawOutput = { ...valid, patches };
+    assert.throws(() => asset.postValidate(rawOutput, input), /自动修整只可修改片段/);
+    assert.throws(() => asset.postValidateFailureRecovery({ rawOutput, promptInput: input }), /自动修整只可修改片段/);
+  }
 });
 
 test("PostgreSQL and SQLite keep the short story persistence contract aligned", () => {

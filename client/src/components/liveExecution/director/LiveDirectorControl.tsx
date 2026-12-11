@@ -1,3 +1,5 @@
+import UiText from "@/components/i18n/LocalizedText";
+import { i18n as uiI18n, useTranslation as useUiTranslation, toUiText as uiTextValue } from "@/i18n";
 import type { ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useMatch } from "react-router-dom";
@@ -22,24 +24,25 @@ function ControlRow({ title, status, action, execute, refresh, recoveryLink }: {
   refresh: () => Promise<unknown>;
   recoveryLink: ReactNode;
 }) {
+  useUiTranslation("workspace");
   const command = useMutation({ mutationFn: execute, onSettled: refresh, retry: false });
   const pending = command.isPending;
   return (
-    <section aria-label="本书自动导演" className="shrink-0 bg-emerald-400/5 px-3 py-2 text-xs text-emerald-100">
+    <section aria-label={uiI18n.t("bookDirector", {ns: "workspace"})} className="shrink-0 bg-emerald-400/5 px-3 py-2 text-xs text-emerald-100">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate font-medium" title={title}>《{title}》 · 自动导演</p>
+          <p className="truncate font-medium" title={title}><UiText namespace="workspace" messageKey="namedBookDirector" values={{title: (title)}} /></p>
           <p className="mt-0.5 line-clamp-2 text-emerald-100/70" title={status} role="status">{status}</p>
         </div>
         {action ? <Button type="button" size="sm" variant="ghost" disabled={pending}
           className="h-8 shrink-0 gap-1.5 text-emerald-200 hover:bg-emerald-400/10 hover:text-emerald-50"
           onClick={() => command.mutate(action)}>
           {action === "pause" ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
-          {pending ? "处理中…" : action === "pause" ? "暂停生成" : "继续生成"}
+          {pending ? uiI18n.t("updatingLock", {ns: "chapterEditor"}) : action === "pause" ? uiI18n.t("pauseGeneration", {ns: "workspace"}) : uiI18n.t("continueGeneration", {ns: "shortStory"})}
         </Button> : recoveryLink}
       </div>
       {command.isError && <p role="alert" className="mt-1 text-amber-200">
-        {command.error instanceof Error ? command.error.message : "暂时无法操作，请重新读取任务进度。"}
+        {command.error instanceof Error ? command.error.message : uiI18n.t("reloadTask", {ns: "workspace"})}
       </p>}
     </section>
   );
@@ -48,6 +51,7 @@ function ControlRow({ title, status, action, execute, refresh, recoveryLink }: {
 interface BookProps { novelId: string; title: string; taskId?: string | null; onOpenSource: () => void }
 
 function CurrentDirectorControl({ novelId, title, taskId, onOpenSource }: BookProps) {
+  useUiTranslation("workspace");
   const client = useQueryClient();
   const keys = queryKeys.directorNext;
   const query = useQuery({ queryKey: keys.summary(novelId), queryFn: () => getDirectorSummary(novelId),
@@ -65,7 +69,7 @@ function CurrentDirectorControl({ novelId, title, taskId, onOpenSource }: BookPr
   if (!action && view.mode !== "paused") return null;
   return <ControlRow key={view.runId} title={title} action={action}
     status={reviewCharacters ? "请先在导演台确认本章人物。" : action === "resume" ? "已暂停，可从保存进度继续。" : view.headline}
-    recoveryLink={<Link className="shrink-0 underline" to={view.sourceRoute} onClick={onOpenSource}>查看暂停事项</Link>}
+    recoveryLink={<Link className="shrink-0 underline" to={view.sourceRoute} onClick={onOpenSource}>{uiI18n.t("viewPausedItems", {ns: "workspace"})}</Link>}
     execute={type => submitDirectorCommand({type, runId: view.runId, expectedVersion: view.sourceTrace.controlVersion,
       idempotencyKey: createDirectorCommandKey()})}
     refresh={() => Promise.all([keys.summary(novelId), keys.detail(novelId), keys.runs(false), keys.runs(true)]
@@ -74,6 +78,7 @@ function CurrentDirectorControl({ novelId, title, taskId, onOpenSource }: BookPr
 }
 
 function LegacyDirectorControl({ novelId, title, taskId, onOpenSource }: BookProps) {
+  useUiTranslation("workspace");
   const client = useQueryClient();
   const keys = queryKeys.novels;
   const query = useQuery({queryKey: keys.directorBookAutomation(novelId), queryFn: () => getDirectorBookAutomationProjection(novelId),
@@ -86,7 +91,7 @@ function LegacyDirectorControl({ novelId, title, taskId, onOpenSource }: BookPro
   if (!action && !task.pendingManualRecovery) return null;
   return <ControlRow key={task.id} title={title} action={action}
     status={task.pendingManualRecovery ? task.lastError || projection.userReason || projection.userHeadline : projection.userHeadline}
-    recoveryLink={<Link className="shrink-0 underline" to={projection.focusNovel.href} onClick={onOpenSource}>查看暂停事项</Link>}
+    recoveryLink={<Link className="shrink-0 underline" to={projection.focusNovel.href} onClick={onOpenSource}>{uiI18n.t("viewPausedItems", {ns: "workspace"})}</Link>}
     execute={type => type === "pause" ? pauseDirectorTask(task.id) : continueNovelWorkflow(task.id, {continuationMode: "resume"})}
     refresh={() => Promise.all([keys.directorBookAutomation(novelId), keys.autoDirectorTask(novelId), keys.simpleShelf(novelId),
       queryKeys.tasks.directorRuntime(task.id), queryKeys.tasks.directorTaskSnapshot(task.id)]
@@ -95,8 +100,9 @@ function LegacyDirectorControl({ novelId, title, taskId, onOpenSource }: BookPro
 }
 
 function ReadError({retry}: {retry: () => Promise<unknown>}) {
+  useUiTranslation("workspace");
   return <div role="alert" className="flex items-center gap-2 px-3 py-1 text-xs text-amber-200">
-    无法读取本书任务。<button type="button" className="underline" onClick={() => void retry()}>重新读取</button>
+    {uiI18n.t("bookTaskUnavailable", {ns: "workspace"})}<button type="button" className="underline" onClick={() => void retry()}>{uiI18n.t("reload", {ns: "manuscript"})}</button>
   </div>;
 }
 
@@ -105,6 +111,7 @@ export function LiveDirectorControl({ sessionNovelId, taskId, onOpenSource }: {
   taskId?: string | null;
   onOpenSource: () => void;
 }) {
+  useUiTranslation("workspace");
   const director = useMatch("/lab/director/:id");
   const editor = useMatch("/novels/:id/edit");
   const shelf = useMatch("/novels/:id/simple");
@@ -118,9 +125,7 @@ export function LiveDirectorControl({ sessionNovelId, taskId, onOpenSource }: {
   if (preview || !novelId) return null;
   if (query.isError) return sourceId ? <ReadError retry={query.refetch} /> : null;
   if (!book || book.id !== novelId || book.narrativeForm === "short_story") return null;
-  if (!sourceId) return <Link className="px-3 py-2 text-xs text-emerald-200 underline" to={getNovelWorkspaceHref(book)}>
-    打开《{book.title}》工作台
-  </Link>;
+  if (!sourceId) return <Link className="px-3 py-2 text-xs text-emerald-200 underline" to={getNovelWorkspaceHref(book)}><UiText namespace="workspace" messageKey="openBookWorkspace" values={{title: (book.title)}} /></Link>;
   const props = {novelId, title: book.title, taskId, onOpenSource};
   if (book.directorVersion === "v2") return <CurrentDirectorControl key={novelId} {...props} />;
   if (book.directorVersion === "v1") return <LegacyDirectorControl key={novelId} {...props} />;

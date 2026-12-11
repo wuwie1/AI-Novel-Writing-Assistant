@@ -15,21 +15,13 @@
   <a href="https://github.com/ExplosiveCoderflome/AI-Novel-Writing-Assistant/releases/latest"><img src="https://img.shields.io/github/v/release/ExplosiveCoderflome/AI-Novel-Writing-Assistant?style=flat-square&amp;label=Windows%20%E6%A1%8C%E9%9D%A2%E7%89%88&amp;color=17556b" alt="最新桌面版本" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-17556b?style=flat-square" alt="AGPL-3.0 许可证" /></a>
   <a href="https://linux.do/"><img src="https://img.shields.io/badge/LINUX%20DO-%E7%A4%BE%E5%8C%BA-FDD835?style=flat-square&amp;labelColor=222" alt="LINUX DO 社区" /></a>
-  <a href="./package.json"><img src="https://img.shields.io/badge/Monorepo-pnpm%20workspace-3C873A?style=flat-square" alt="Monorepo · pnpm workspace" /></a>
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Frontend-React%20%2B%20Vite-61DAFB?style=flat-square" alt="前端 · React + Vite" />
-  <img src="https://img.shields.io/badge/Backend-Express%20%2B%20Prisma-111827?style=flat-square" alt="后端 · Express + Prisma" />
   <img src="https://img.shields.io/badge/AI-LangChain-0EA5E9?style=flat-square" alt="AI · LangChain" />
   <img src="https://img.shields.io/badge/Agent-LangGraph-7C3AED?style=flat-square" alt="Agent · LangGraph" />
-</p>
-
-<p align="center">
-  <img src="https://img.shields.io/badge/Editor-Plate-7C3AED?style=flat-square" alt="编辑器 · Plate" />
-  <img src="https://img.shields.io/badge/Database-SQLite%20%2B%20PostgreSQL-111827?style=flat-square" alt="数据库 · SQLite + PostgreSQL" />
   <img src="https://img.shields.io/badge/RAG-Qdrant-E63946?style=flat-square" alt="向量检索 · Qdrant" />
-  <img src="https://img.shields.io/badge/Desktop-Electron-47848F?style=flat-square" alt="桌面端 · Electron" />
 </p>
 
 <p align="center">
@@ -44,7 +36,6 @@
   <a href="https://github.com/ExplosiveCoderflome/AI-Novel-Writing-Assistant/issues">问题反馈</a>
 </p>
 
-<p align="center"><sub>This project is tested with BrowserStack.</sub></p>
 
 ---
 
@@ -56,25 +47,38 @@
 
 ## 最新更新
 
-### 2026-11-25
+### 2026-12-11
 
 #### 新增
 
-- 在导演 V2 的角色详情中，可打开「与 AI 编辑角色资料」，逐项采纳性格、经历或外貌建议，再保存角色档案。
+- 可以切换中英文界面，并为每部作品单独选择创作语言。
+- 导演台支持在正文中按段反馈、保留人工定稿，并预览角色改名对后续章节的影响。
+- 模型路由可使用服务商默认输出上限，调用记录会显示上限来源。
 
 #### 优化
 
-- 角色改名时可在保存前核对新旧姓名和影响范围。关闭查看或编辑窗口后，会回到刚才选择的角色。
-- 在 AI 实况中，可按用途区分全书主线、创作约定、世界设定、伏笔更新和世界片段。
-- 写章时，AI 可参考写法档案中的文笔样例，正文检查会提示沿用样例原句或专名的地方。
+- 参考开书可把选定的写法、开篇节奏和回报方式带入分卷、章纲与正文。快速成稿预设减少重复规划和审校。
 
 #### 修复
 
-- 开书时只有系统生成的占位卷，也可修改角色姓名。
+- 长篇回改、短篇修订和参考开书中断后，可以从已保存的进度继续。
 
 [Mac 源码启动说明](./desktop_mac/README.md) · [查看完整更新历史](docs/releases/release-notes.md) · [角色功能开发计划](docs/plans/character-system-upgrade-plan.md) · [查看已发布的桌面安装包](https://github.com/ExplosiveCoderflome/AI-Novel-Writing-Assistant/releases/latest)
 
-正式桌面版以 GitHub Release 的 **v0.8.12** 发布页为准。五平台安装包齐备前，可从上方下载入口获取最近已发布的版本。历史版本中，`v0.8.4` 缺 Windows 包，`v0.8.3` 无安装包，`v0.8.2` 的标签也不对应可下载版本。
+## 赞助与支持
+
+感谢以下赞助商对本项目的支持：
+
+<p align="center">
+  <a href="https://www.blacksmith.sh/"><img src="./assets/sponsors/blacksmith-powered.png" alt="CI powered by Blacksmith" height="72" /></a>
+  <a href="https://dartnode.com"><img src="./assets/sponsors/dartnode-powered.png" alt="Powered by DartNode" height="72" /></a>
+  <a href="https://www.vultr.com/"><img src="./assets/sponsors/vultr.svg" alt="Powered by Vultr" height="72" /></a>
+</p>
+
+<p align="center">This project is tested with <a href="https://www.browserstack.com/">BrowserStack</a>. Documentation powered by <a href="https://mintlify.com">Mintlify</a>. Hosting sponsored by <a href="https://www.simafri.com/en/managed-vps/">Simafri</a> (managed VPS).</p>
+
+<!-- Verified on DartNode: DNOS-0F4D2E99 -->
+
 
 ## 现在已经能做什么
 
@@ -327,7 +331,7 @@ V1 与 V2 分别编排这条链，已保存的小说资料可以复用。章节�
 
 | 项目 | 要求 |
 | --- | --- |
-| Node.js | `^20.19.0 \|\| ^22.12.0 \|\| >=24.0.0`，与根目录 `package.json` 一致 |
+| Node.js | `^24.0.0`，与根目录 `package.json` 一致 |
 | pnpm | `>=10.6.0`，仓库声明使用 `pnpm@10.6.0` |
 | 文本模型 | 至少一组可用 API 配置，可在启动后填写 |
 | 数据库 | 默认本地 SQLite；可通过服务端配置使用 PostgreSQL |
@@ -459,6 +463,10 @@ images/   功能预览与文档截图
 
 V2 内核位于 `server/src/modules/director/`，业务能力由应用层接入；V1 保留自己的编排模块。两者共用已保存的小说资产与底层章节能力，任务、恢复和版本归属独立管理。[版本隔离规则](./docs/wiki/workflows/director-version-isolation.md) · [模块边界](./docs/wiki/architecture/module-boundaries.md) · [章节生产链](./docs/wiki/workflows/chapter-production-chain.md)
 
+## 相关项目
+
+- [Ani Book Skill](https://github.com/ExplosiveCoderflome/ani-book-skill)：面向 Codex 的长篇中文小说生产 Skill。如果你习惯在编程工具里工作，可以把开书、拆书、规划、正文与修订交给 Codex 按 Skill 流程推进，产物保存在本地 Markdown / YAML 文件中，可直接阅读、编辑和备份。
+
 ## 参与项目
 
 欢迎通过 [Issues](https://github.com/ExplosiveCoderflome/AI-Novel-Writing-Assistant/issues)反馈问题，或提交 Pull Request。优先关注连续生成与恢复、新手开书体验、长篇一致性和可追溯的模型用量。反馈时附上使用版本、所选导演与模式、操作步骤和相关日志，会更容易定位问题。
@@ -479,16 +487,11 @@ V2 内核位于 `server/src/modules/director/`，业务能力由应用层接入�
 
 ### 交流与支持
 
-<details>
-<summary><strong>展开：QQ 交流群与支持项目</strong></summary>
-
-想交流创作体验、自动导演或项目开发，可以扫码加入 QQ 群。如果工作台对你有帮助，也欢迎支持持续开发与维护。
+想交流创作体验、自动导演或项目开发，可以扫码加入 QQ 群 **Ai创作交流群（QQ 群号：238609090）**。如果工作台对你有帮助，也欢迎支持持续开发与维护。
 
 | QQ 交流群 | 支持项目（支付宝） |
 | --- | --- |
 | <img src="./images/群2.png" alt="QQ 群二维码" width="240" /> | <img src="./images/c838dd8eb412d6fde536b2a43f53e95.jpg" alt="支付宝支持二维码" width="240" /> |
-
-</details>
 
 ### 在 Codex 中创作：Ani Book Skill
 

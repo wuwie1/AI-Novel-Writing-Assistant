@@ -1,5 +1,7 @@
+import type { WritingLanguage } from "@ai-novel/shared/types/novel";
 import type { ApiResponse } from "@ai-novel/shared/types/api";
 import type {
+  CreativeCarryoverClosenessMode,
   CreativeCarryoverContract,
   CreativeCarryoverMode,
 } from "@ai-novel/shared/types/creativeCarryoverContract";
@@ -20,7 +22,9 @@ export type CreativeCarryoverGenerateResult =
   };
 
 export async function generateCreativeCarryoverContract(input: {
+  writingLanguage?: WritingLanguage;
   mode: CreativeCarryoverMode;
+  closenessMode?: CreativeCarryoverClosenessMode;
   bookAnalysisId: string;
   provider?: LLMProvider | string;
   model?: string;

@@ -113,7 +113,7 @@ export async function prepareChapterPlan(novelId: string, chapterId: string, opt
   });
   const characters = originalCharacters.map(item => {
     const state = resolvedStateDrivenContext.snapshot.characters.find(row => row.characterId === item.id);
-    return {...item, ...state?.forwardAdjustment, currentGoal: state?.currentGoal ?? null, currentState: state?.currentState ?? null};
+    return {...item, ...state?.forwardAdjustment, currentGoal: state?.currentGoal ?? null, name: state?.forwardAdjustment?.name ?? item.name, currentState: state?.currentState ?? null};
   });
   const visiblePayoffKeys = new Set([...resolvedStateDrivenContext.snapshot.narrative.pendingPayoffs, ...resolvedStateDrivenContext.snapshot.narrative.overduePayoffs].map(item => item.ledgerKey));
   const plannerStateGoalText = buildPlannerStateGoalText({

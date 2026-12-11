@@ -70,7 +70,7 @@ before(async () => {
           else if(config.url==='/novels/offpage') data={...novel,id:'offpage',workspaceSourceRoute:'/lab/director/offpage'};
           else if(config.url.includes('editor-workspace')) data={};
           else if(config.url==='/novels/book-b') data={...novel,id:'book-b',chapters:[{id:'different',title:'另一作品',order:1,content:'另一正文'}]};
-          else if(config.url==='/novels/book-a/short-story') data={novel,production:{status:'completed'},continuousContent:'第一段和第二段',segments:[{id:'s1',content:'第一段',version:1},{id:'s2',content:'第二段',version:1}]};
+          else if(config.url==='/novels/book-a/short-story') data={novel,production:{status:'completed'},continuousContent:'第一段和第二段',segments:[{id:'s1',order:1,content:'第一段',version:1},{id:'s2',order:2,content:'第二段',version:1}]};
           else if(config.url==='/novels/book-a') data=novel;
           else if(config.url==='/director-next/novels/book-a/usage' || config.url==='/director-next/novels/book-b/usage') {
             data={novel, summary:usageSummary, filteredSummary:usageSummary, chapterBreakdown:[], facets:{chapters:[],stages:[],models:[],providers:[]}, items:[usageItem('first')]};
@@ -148,7 +148,7 @@ before(async () => {
       }
     ` },
     bundle: true, format: 'esm', platform: 'node', packages: 'external', jsx: 'automatic',
-    loader: { '.webp':'dataurl', '.css':'empty' },
+    loader: { '.md':'text', '.webp':'dataurl', '.css':'empty' },
     alias: { '@': path.resolve(macRoot, '../client/src') },
     define: { 'import.meta.env': '{}' }, outfile: output, logLevel: 'silent',
     plugins: [{ name: 'isolated-ui', setup(build) {
@@ -539,7 +539,7 @@ test('closing the visual asset library keeps the current book selection and its 
 
 test('short story segment history restores each draft within the same document', async () => {
   const h = await mount('/novels/book-a/story#segment=s2');
-  const editor = () => document.querySelector('textarea[aria-label="作品正文"]');
+  const editor = () => document.querySelector('textarea[aria-label^="作品正文第 "]');
   try {
     assert.equal(editor().value, '第二段');
     await h.flush(() => {

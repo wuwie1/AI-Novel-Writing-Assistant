@@ -71,8 +71,10 @@ export interface DirectorNextServices {
 }
 
 export interface DirectorNextServiceOptions {
+  formatError?: ProjectionServiceDeps["formatError"];
   executionBoundary?: {
     beforeOpen: RunOpenBoundary;
+    assertWritable?: (novelId: string, tx: Parameters<RunOpenBoundary>[1]) => Promise<void>;
     assertRun: (runId: string) => Promise<void>;
     canRun: (runId: string) => Promise<boolean>;
     beforeRetry?: (contract: RunContract, tx: Parameters<RunOpenBoundary>[1]) => Promise<void>;
@@ -90,20 +92,22 @@ export interface DirectorNextServiceOptions {
   resolveArtifactTypes?: ProjectionServiceDeps["resolveArtifactTypes"];
   readProductionProjection?: ProjectionServiceDeps["readProductionProjection"];
   sourceRoute?: ProjectionServiceDeps["sourceRoute"];
+  onStepBoundary?: (novelId: string) => Promise<void>;
 }
 
 export function createDirectorNextServices(options: DirectorNextServiceOptions = {}): DirectorNextServices {
-  const runRepository = new PrismaRunRepository(undefined, options.executionBoundary?.beforeOpen);
+  const runRepository = new PrismaRunRepository(undefined, options.executionBoundary?.beforeOpen, options.executionBoundary?.assertWritable);
   const artifactLedger = new PrismaArtifactLedger();
   const qualityDebtRepository = new PrismaQualityDebtRepository();
   const eventLog = new PrismaEventLog();
   const commandRepository = new PrismaCommandRepository(undefined, {readEditedArtifact: options.readEditedArtifact, resumeBusiness: options.resumeBusiness, cancelBusiness: options.cancelBusiness,
-    beforeOpen: options.executionBoundary?.beforeOpen, beforeRetry: options.executionBoundary?.beforeRetry});
+    beforeOpen: options.executionBoundary?.beforeOpen, assertWritable: options.executionBoundary?.assertWritable, beforeRetry: options.executionBoundary?.beforeRetry});
   const runtime = createDirectorRuntime();
   const factsLoader = new FactsLoader({ runRepository, artifactLedger, qualityDebtRepository, eventLog });
   const configuredPlans: PlanRegistry = {get: version => options.plan?.version === version ? options.plan
     : options.additionalPlans?.find(plan => plan.version === version) ?? planRegistry.get(version)};
   const projectionService = new ProjectionService({ factsLoader, planRegistry: configuredPlans, artifactTypes: options.artifactTypes,
+    formatError: options.formatError,
     resolveArtifactTypes: options.resolveArtifactTypes, readProductionProjection: options.readProductionProjection, sourceRoute: options.sourceRoute,
     readScheduling: id => runRepository.getSchedulingState(id), readWorkerHealth: () => worker.getHealth(), now: runtime.now });
   const gateService = new GateService({factsLoader, planRegistry: configuredPlans});
@@ -120,6 +124,7 @@ export function createDirectorNextServices(options: DirectorNextServiceOptions =
     qualityDebtRepository,
     eventLog,
     stepRegistry,
+    onStepBoundary: options.onStepBoundary,
   });
   const worker = new DirectorWorker({
     executionScope: withDirectorExecution,

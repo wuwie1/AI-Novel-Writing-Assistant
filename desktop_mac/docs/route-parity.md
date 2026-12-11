@@ -2,7 +2,7 @@
 
 所有页面来自 `createAppRoutes` 的同一份路由合同。Web 默认 `AppRouter` 仍使用原 `AppLayout`；Mac 注入 `MacWorkspace`，没有加载 Web 的 main.tsx/index.css，也不直接打开服务器 Web 页面。
 
-书架、运行记录、设置概览与桌面专属设置采用独立视图。其他页面复用已存在的业务组件与操作合同，呈现由 Mac 容器、主题、正文排版以及组件语义标记共同约束；不复制服务端 AI 决策或任务恢复逻辑。覆盖测试将此表的 47 个 ID 与共享路由逐一比对，并在世界向导启用及关闭时检查实际路由元素和跳转目标。实机项目见[用户验收清单](acceptance.md)。
+书架、运行记录、设置概览与桌面专属设置采用独立视图。其他页面复用已存在的业务组件与操作合同，呈现由 Mac 容器、主题、正文排版以及组件语义标记共同约束；不复制服务端 AI 决策或任务恢复逻辑。覆盖测试将此表的 53 个 ID 与共享路由逐一比对，并在世界向导启用及关闭时检查实际路由元素和跳转目标。实机项目见[用户验收清单](acceptance.md)。
 
 | 页面 ID / 路径 | Mac 视图 | 中栏对象或整宽视图 | 共用逻辑入口 | 编辑与离开 | 实机验收 / 开关 |
 | --- | --- | --- | --- | --- | --- |
@@ -11,9 +11,15 @@
 | `lab/director` | 共享业务页 | 新旧导演运行，按版本与运行 ID 查看 | DirectorRunHistoryPage | 沿用页内操作 | 用户验收待完成 |
 | `lab/director/:novelId` | 共享业务页 | 当前书的章、卷、节奏段、角色或规划章；单份资料整宽 | DirectorNovelPage | 沿用页内操作 | 用户验收待完成 |
 | `novels` | MacNovelShelf | 按条件分页的书架作品；总览整宽 | NovelList | 只读/导航 | 用户验收待完成 |
+| `outlines` | 共享业务页 | 大纲书库 | OutlineListPage | 沿用页内操作 | 用户验收待完成 |
+| `outlines/:id` | 共享业务页 | 大纲编辑与修订 | OutlineWorkspacePage | 沿用页内操作 | 用户验收待完成 |
+| `outlines/:id/open-book` | 共享业务页 | 从大纲建立作品 | OutlineOpenBookPage | 沿用页内操作 | 用户验收待完成 |
 | `create` | 共享业务页 | 当前解释任务的创作方向；起步表单整宽 | CreationStudioPage | 想法 dirty/busy/本机草稿；其他输入页内保存 | 用户验收待完成 |
 | `novels/create` | 共享业务页 | 整宽 · 手动创建表单 | NovelCreate | 创建表单 dirty/busy/本机草稿 | 用户验收待完成 |
+| `novels/import-manuscript` | 共享业务页 | 导入已有手稿 | ManuscriptImportPage | 沿用页内操作 | 用户验收待完成 |
+| `novels/:id/revision` | 共享业务页 | 审阅与修订手稿 | ManuscriptRevisionPage | 沿用页内操作 | 用户验收待完成 |
 | `novels/auto-director` | 共享业务页 | 当前任务的批次候选；参考与设定表单整宽 | AutoDirectorCreatePage | 沿用页内操作 | 用户验收待完成 |
+| `novels/opening-chat` | 共享业务页 | 与 AI 讨论开书方向 | BookOpeningAgentPage | 沿用页内操作 | 用户验收待完成 |
 | `novels/:id/simple` | 共享业务页 | 简易创作的章节与可读状态 | SimpleNovelShelfPage | 沿用页内操作 | 用户验收待完成 |
 | `novels/:id/story` | 共享业务页 | 编辑时为本篇分段；连续阅读整宽 | ShortStoryStudioPage | 短篇正文 dirty/busy/save/discard；其他输入页内保存 | 用户验收待完成 |
 | `novels/:id/preview` | 共享业务页 | 本书章节；选行继续阅读 | NovelPreview | 只读/导航 | 用户验收待完成 |
@@ -26,7 +32,7 @@
 | `comic/projects/:id` | 共享业务页 | 该漫画的分话、角色或场景；单份项目设定整宽 | ComicProjectPage | 分话大纲、角色外貌与场景草稿保护；其余页内保存 | 用户验收待完成 |
 | `creative-hub` | 共享业务页 | 创作对话；消息与绑定资料留在画布 | CreativeHubPage | 会话忙碌时锁定切换 | 用户验收待完成 |
 | `chat-legacy` | 共享业务页 | 本地旧版会话 | ChatPage | 回复期间保护当前会话 | 用户验收待完成 |
-| `chat` | 共享路由 | 转到创作中枢 | Navigate | 只读/导航 | 用户验收待完成 |
+| `chat` | 共享路由 | 转到开书对话 | Navigate | 只读/导航 | 用户验收待完成 |
 | `book-analysis` | 共享业务页 | 分析记录；按来源文档和版本查看参考 | BookAnalysisPage | 沿用页内操作 | 用户验收待完成 |
 | `market-radar` | 共享业务页 | 当前榜单、当前报告的信号或收藏题材 | MarketRadarPage | 沿用页内操作 | 用户验收待完成 |
 | `tasks` | MacTaskRecords | 真实运行记录，按状态、类型、关键词与游标读取 | listTasks/getTaskDetail | 只读/导航 | 用户验收待完成 |

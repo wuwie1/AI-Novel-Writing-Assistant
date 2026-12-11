@@ -1,15 +1,18 @@
+import { normalizeWritingLanguage, type WritingLanguage } from "@ai-novel/shared/types/novel";
 import type { LLMProvider } from "@ai-novel/shared/types/llm";
 import type { TitleFactorySuggestion } from "@ai-novel/shared/types/title";
 import { prisma } from "../../db/prisma";
 import { resolveLLMClientOptions } from "../../llm/factory";
 import { selectStructuredOutputStrategy } from "../../llm/structuredOutput";
 import { runStructuredPrompt } from "../../prompting/core/promptRunner";
+import { resolveNovelWritingLanguage } from "../../prompting/execution/writingLanguage";
 import { titleGenerationPrompt } from "../../prompting/prompts/helper/titleGeneration.prompt";
 import { openingCandidateTitlesPrompt } from "../../prompting/prompts/novel/opening/candidateTitles.prompt";
 import {
   collectUniqueSuggestions,
   DEFAULT_TITLE_COUNT,
   detectTitleSurfaceFrame,
+  getTitleHookGroups,
   hasEnoughStructuralVariety,
   hasEnoughStyleVariety,
   normalizeRequestedCount,
@@ -18,6 +21,8 @@ import {
 } from "./titleGeneration.shared";
 
 export interface TitleGenerationLLMOptions {
+  writingLanguage?: WritingLanguage;
+  taskId?: string;
   provider?: LLMProvider;
   model?: string;
   temperature?: number;
@@ -86,30 +91,26 @@ function buildNovelBrief(novel: {
   return `项目标题：${novel.title}`;
 }
 
-function batchScore(titles: TitleFactorySuggestion[]): number {
+function batchScore(titles: TitleFactorySuggestion[], hookGroups?: ReadonlyMap<string, string>): number {
   if (titles.length === 0) {
     return 0;
   }
 
   const styleCount = new Set(titles.map((item) => item.style)).size;
-  const frameCount = new Set(titles.map((item) => detectTitleSurfaceFrame(item.title))).size;
+  const frameCount = new Set(titles.map((item) => hookGroups ? hookGroups.get(item.title) : detectTitleSurfaceFrame(item.title))).size;
   const totalClickRate = titles.reduce((sum, item) => sum + item.clickRate, 0);
 
   return titles.length * 1000 + styleCount * 100 + frameCount * 100 + totalClickRate;
 }
 
-function isBetterBatch(current: TitleFactorySuggestion[], challenger: TitleFactorySuggestion[]): boolean {
-  return batchScore(challenger) > batchScore(current);
-}
-
-function ensureGenerationQuality(titles: TitleFactorySuggestion[], targetCount: number): void {
+function ensureGenerationQuality(titles: TitleFactorySuggestion[], targetCount: number, hookGroups?: ReadonlyMap<string, string>): void {
   if (titles.length < targetCount) {
     throw new Error(`标题数量不足，目标 ${targetCount} 个，实际仅有 ${titles.length} 个可用标题。`);
   }
   if (!hasEnoughStyleVariety(titles, targetCount)) {
     throw new Error("标题风格分布过窄，未达到最低风格覆盖要求。");
   }
-  if (!hasEnoughStructuralVariety(titles, targetCount)) {
+  if (!hasEnoughStructuralVariety(titles, targetCount, hookGroups)) {
     throw new Error("标题句式框架过于集中，缺少足够的结构多样性。");
   }
 }
@@ -146,6 +147,8 @@ export class TitleGenerationService {
       genreName: genre?.name ?? "",
       genreDescription: genre?.description ?? "",
     }, {
+      writingLanguage: input.writingLanguage,
+      taskId: input.taskId,
       provider: input.provider,
       model: input.model,
       temperature: input.temperature,
@@ -161,6 +164,7 @@ export class TitleGenerationService {
       where: { id: novelId },
       select: {
         id: true,
+        writingLanguage: true,
         title: true,
         description: true,
         genre: {
@@ -189,7 +193,7 @@ export class TitleGenerationService {
       currentTitle: novel.title,
       genreName: novel.genre?.name ?? "",
       genreDescription: novel.genre?.description ?? "",
-    }, input, novel.title ? [novel.title] : []);
+    }, { ...input, writingLanguage: normalizeWritingLanguage(novel.writingLanguage) }, novel.title ? [novel.title] : []);
   }
 
   private async runGeneration(
@@ -200,10 +204,12 @@ export class TitleGenerationService {
     const provider = llmOptions.provider ?? "deepseek";
     const count = normalizeRequestedCount(promptContext.count, DEFAULT_TITLE_COUNT);
     const primarySelection = promptContext.selectionMode === "primary";
+    const writingLanguage = llmOptions.writingLanguage ?? await resolveNovelWritingLanguage({ taskId: llmOptions.taskId });
     const forceJson = !primarySelection && await shouldForceTitleJsonOutput(llmOptions);
 
     let lastError: unknown;
     let bestEffortTitles: TitleFactorySuggestion[] = [];
+    let bestHookGroups: ReadonlyMap<string, string> | undefined;
     let retryReason: string | null = null;
 
     for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -218,6 +224,8 @@ export class TitleGenerationService {
             retryReason,
           },
           options: {
+            writingLanguage,
+            taskId: llmOptions.taskId,
             provider,
             model: llmOptions.model,
             temperature: llmOptions.temperature ?? 0.85,
@@ -229,14 +237,18 @@ export class TitleGenerationService {
           : await runStructuredPrompt({ ...request, asset: titleGenerationPrompt });
 
         const rawTitles = extractRawTitlesFromPayload(payload.output);
+        const hookGroups = writingLanguage === "en" && !primarySelection ? getTitleHookGroups(rawTitles) : undefined;
         const titles = collectUniqueSuggestions(rawTitles, count, blockedTitles, {
+          hookGroups,
           preserveOrder: primarySelection,
           enforceFrameDiversity: !primarySelection,
-          minTitleLength: primarySelection ? 2 : 4,
+          minTitleLength: primarySelection || writingLanguage === "en" ? 2 : 4,
+          writingLanguage,
         });
 
-        if (isBetterBatch(bestEffortTitles, titles)) {
+        if (batchScore(titles, hookGroups) > batchScore(bestEffortTitles, bestHookGroups)) {
           bestEffortTitles = titles;
+          bestHookGroups = hookGroups;
         }
 
         if (primarySelection) {
@@ -244,7 +256,7 @@ export class TitleGenerationService {
             throw new Error(`标题数量不足，目标 ${count} 个，实际仅有 ${titles.length} 个可用标题。`);
           }
         } else {
-          ensureGenerationQuality(titles, count);
+          ensureGenerationQuality(titles, count, hookGroups);
         }
         return { titles };
       } catch (error) {
@@ -257,7 +269,7 @@ export class TitleGenerationService {
     if (
       bestEffortTitles.length >= minimumAcceptableCount
       && hasEnoughStyleVariety(bestEffortTitles, bestEffortTitles.length)
-      && hasEnoughStructuralVariety(bestEffortTitles, bestEffortTitles.length)
+      && hasEnoughStructuralVariety(bestEffortTitles, bestEffortTitles.length, bestHookGroups)
     ) {
       return { titles: bestEffortTitles };
     }

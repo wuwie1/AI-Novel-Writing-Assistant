@@ -1,3 +1,5 @@
+import UiText from "@/components/i18n/LocalizedText";
+import { i18n as uiI18n, useTranslation as useUiTranslation, toUiText as uiTextValue } from "@/i18n";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookMarked, Trash2 } from "lucide-react";
 import { deleteComicFact, listComicFacts, type ComicFact } from "@/api/comic";
@@ -13,6 +15,7 @@ const FACT_CATEGORY_BADGE: Record<
 };
 
 export function FactsSection({ projectId }: { projectId: string }) {
+  useUiTranslation("comicCharacters");
   const queryClient = useQueryClient();
 
   const { data: facts = [], isLoading } = useQuery({
@@ -39,25 +42,21 @@ export function FactsSection({ projectId }: { projectId: string }) {
     <div className="border-t px-4 py-4">
       <div className="mb-3 flex items-center gap-2">
         <BookMarked className="h-4 w-4 text-muted-foreground" />
-        <p className="text-sm font-medium">跨话事实库</p>
+        <p className="text-sm font-medium">{uiI18n.t("crossEpisodeFacts", {ns: "comicCharacters"})}</p>
         <span className="rounded border bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{facts.length}</span>
       </div>
-      <p className="mb-3 text-xs text-muted-foreground">
-        生成分格脚本后系统自动提取，用于保证跨话剧情与角色状态一致性。可手动删除不准确的条目。
-      </p>
+      <p className="mb-3 text-xs text-muted-foreground">{uiI18n.t("factsAreExtractedAfterGeneratingPanelScriptsToKeep", {ns: "comicCharacters"})}</p>
 
-      {isLoading && <div className="text-xs text-muted-foreground">加载中...</div>}
+      {isLoading && <div className="text-xs text-muted-foreground">{uiI18n.t("loading", {ns: "characters"})}</div>}
 
       {!isLoading && facts.length === 0 && (
-        <div className="rounded-md border border-dashed bg-muted/30 px-3 py-4 text-center text-xs text-muted-foreground">
-          尚无事实条目。生成至少一话的分格脚本后会自动提取。
-        </div>
+        <div className="rounded-md border border-dashed bg-muted/30 px-3 py-4 text-center text-xs text-muted-foreground">{uiI18n.t("noFactsYetGenerateAPanelScriptForAt", {ns: "comicCharacters"})}</div>
       )}
 
       <div className="space-y-3">
         {sortedOrders.map((order) => (
           <div key={order}>
-            <div className="mb-1.5 text-[11px] font-semibold text-muted-foreground">第 {order} 话</div>
+            <div className="mb-1.5 text-[11px] font-semibold text-muted-foreground"><UiText namespace="comic" messageKey="episodeOrderLabel" values={{order: (order)}} /></div>
             <div className="space-y-1">
               {grouped[order].map((fact) => {
                 const badge = FACT_CATEGORY_BADGE[fact.category] ?? {
@@ -75,7 +74,7 @@ export function FactsSection({ projectId }: { projectId: string }) {
                     <span className="flex-1 leading-relaxed text-muted-foreground">{fact.text}</span>
                     <button
                       type="button"
-                      title="删除此条目"
+                      title={uiI18n.t("deleteThisEntry", {ns: "comicCharacters"})}
                       disabled={deleteMut.isPending}
                       className="ml-1 mt-0.5 shrink-0 rounded p-0.5 text-muted-foreground/40 hover:bg-destructive/10 hover:text-destructive"
                       onClick={() => deleteMut.mutate(fact.id)}

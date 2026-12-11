@@ -1,5 +1,7 @@
+import UiText from "@/components/i18n/LocalizedText";
 import { EntityDirectory, useDirectorySelection } from "@/platform";
 import { Link } from "react-router-dom";
+import { i18n as uiI18n, useTranslation as useUiTranslation, toUiText as uiTextValue } from "@/i18n";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -20,6 +22,7 @@ interface KnowledgeBindingPanelProps {
 }
 
 export default function KnowledgeBindingPanel(props: KnowledgeBindingPanelProps) {
+  useUiTranslation("knowledge");
   const queryClient = useQueryClient();
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
@@ -59,19 +62,19 @@ export default function KnowledgeBindingPanel(props: KnowledgeBindingPanelProps)
   const current = bound.find(doc => doc.id === directory.selection);
   return (
     <div className="space-y-3 rounded-md border p-3">
-      <div className="text-sm font-medium">{props.title ?? "参考知识"}</div>
-      {props.showDirectory && <EntityDirectory collection={`world:${props.targetId}:references`} title="已绑定资料" {...directory}
+      <div className="text-sm font-medium">{props.title ?? uiI18n.t("referenceKnowledge", {ns: "knowledge"})}</div>
+      {props.showDirectory && <EntityDirectory collection={`world:${props.targetId}:references`} title={uiI18n.t("boundMaterials", {ns: "workspace"})} {...directory}
         rows={bound.map(doc => ({id: doc.id, label: doc.title, description: `v${doc.activeVersionNumber}`}))}
         pending={bindingsQuery.isLoading} error={bindingsQuery.isError} retry={() => void bindingsQuery.refetch()}/>}
-      {props.showDirectory && directory.host && current && <Link to={`/knowledge?${new URLSearchParams({documentId: current.id})}`}>阅读《{current.title}》</Link>}
+      {props.showDirectory && directory.host && current && <Link to={`/knowledge?${new URLSearchParams({documentId: current.id})}`}><UiText namespace="workspace" messageKey="readBook" values={{title: (current.title)}} /></Link>}
       <KnowledgeDocumentPicker
         selectedIds={selectedIds}
         onChange={(next) => setSelectedIds(next ?? [])}
         queryStatus={undefined}
-        description="绑定后会成为该实体的默认知识文档来源。"
+        description={uiI18n.t("bindingDefaultKnowledgeSource", {ns: "knowledge"})}
       />
       <Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending}>
-        {saveMutation.isPending ? "保存中..." : "保存绑定"}
+        {saveMutation.isPending ? uiI18n.t("savingEllipsis", {ns: "knowledge"}) : uiI18n.t("saveBinding", {ns: "knowledge"})}
       </Button>
     </div>
   );

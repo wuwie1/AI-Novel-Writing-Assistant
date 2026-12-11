@@ -38,7 +38,7 @@ test("chapter context drops disposable groups first when optional blocks have eq
   const blocks = ["rag_context", "opening_constraints", "saved_reference"].map(group =>
     createContextBlock({ id: group, group, priority: 80, content: "参考线索", allowSummary: false }));
   const result = selectContextBlocks(blocks, {
-    maxTokensBudget: 2,
+    maxTokensBudget: 6,
     dropOrder: ["rag_context", "opening_constraints"],
   });
   assert.deepEqual(result.selectedBlocks.map(block => block.id), ["saved_reference", "opening_constraints"]);
@@ -1074,7 +1074,7 @@ test("chapter layered contexts carry volume mission, character duties and repair
   )));
   assert.ok(reviewBlocks.some((block) => (
     block.id === "chapter_mission"
-    && /目标篇幅：约 3000 个中文字符/.test(block.content)
+    && /目标篇幅：约 3000 个字符/.test(block.content)
     && /状态驱动的下一步动作：write_chapter/.test(block.content)
     && /2550-3450/.test(block.content)
   )));

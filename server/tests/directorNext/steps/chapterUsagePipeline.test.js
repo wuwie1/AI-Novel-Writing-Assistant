@@ -52,6 +52,16 @@ async function exercise({ initialTokens = 0, checkpoints, chapterTokens = 100_00
   const calls = [];
   const routeCalls = [];
   let usageReads = 0, classifications = 0, planningTokens = 0, cacheTokens = 0;
+  const chapterPlans = chapters.map(chapter => ({
+    id: `plan-${chapter.id}`, volumeId: 'volume-1', chapterId: chapter.id, chapterOrder: chapter.order,
+    title: chapter.title, summary: `第 ${chapter.order} 章的合成路线`,
+  }));
+  replace(prisma.volumePlanVersion, 'findFirst', async ({where}) => {
+    assert.deepEqual(where, {novelId: 'book', status: 'active'});
+    return {id: 'version-1', novelId: 'book', status: 'active', version: 1, contentJson: JSON.stringify({
+      volumes: [{id: 'volume-1', sortOrder: 1, title: '卷一', summary: '合成卷纲', chapters: chapterPlans}],
+    })};
+  });
   replace(prisma.llmInvocationUsageRecord, 'aggregate', async ({where}) => ({ _sum: where.stage === 'chapter_batch'
     ? {totalTokens:planningTokens,promptTokens:planningTokens,completionTokens:0,cacheHitTokens:0}
     : {cacheHitTokens:cacheTokens} }));
@@ -73,7 +83,9 @@ async function exercise({ initialTokens = 0, checkpoints, chapterTokens = 100_00
   replace(prisma.qualityReport, 'create', async () => ({}));
   const { directorAutomationLedgerEventService } = require('../../../dist/services/novel/director/runtime/DirectorAutomationLedgerEventService');
   replace(directorAutomationLedgerEventService, 'recordQualityLoopAssessment', async () => {});
-  replace(prisma.chapterArtifactSyncCheckpoint, 'findFirst', async () => {
+  replace(prisma.chapterArtifactSyncCheckpoint, 'findFirst', async ({where}) => {
+    // This unbound budget fixture has no page-contract invalidation receipt.
+    if (where.artifactType === 'chapter_page_contract') return null;
     const contentHash = require('node:crypto').createHash('sha1').update(staleAcceptance ? '过期正文' : chapters[0].content).digest('hex');
     return { contentHash, metadataJson: JSON.stringify({ schemaVersion: acceptanceVersion, gate: 'acceptance', contentHash, result: {
       assessment: { status: 'repairable', score, summary: '局部问题', assetSyncRecommendation: { reason: '同步已完成' }, continuePolicy: acceptancePause ? 'pause' : 'repair_once' }, score, issues,
@@ -146,6 +158,11 @@ for (const unsafe of ['staleAcceptance', 'missingBoundary', 'acceptancePause']) 
     assert.deepEqual(result.calls, []);
     assert.equal(result.job.pendingManualRecovery, true);
     assert.equal(result.chapters[0].content, '已保存但尚未记录质量债的正文');
+    if (unsafe === 'acceptancePause') {
+      assert.equal(result.outcome.stopSignal.kind, 'replan');
+      assert.equal(result.outcome.stopSignal.chapterRoute.chapterId, 'c1');
+      assert.match(result.outcome.stopSignal.chapterRoute.fingerprint, /^[a-f0-9]{64}$/);
+    }
   });
 }
 

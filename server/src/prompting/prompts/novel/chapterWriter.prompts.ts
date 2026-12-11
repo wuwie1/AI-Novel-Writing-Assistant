@@ -74,6 +74,7 @@ export const chapterWriterPrompt: PromptAsset<ChapterWriterPromptInput, string, 
     { group: "opening_constraints", priority: 80 },
     { group: "style_contract", required: true, priority: 74 },
     { group: "style_exemplars", priority: 73 },
+    { group: "adaptation_carryover", priority: 74 },
     { group: "continuation_constraints", priority: 72 },
     { group: "rag_context", priority: 60 },
   ],
@@ -97,7 +98,7 @@ export const chapterWriterPrompt: PromptAsset<ChapterWriterPromptInput, string, 
       description: "调整正文语气、节奏和读感倾向。",
       riskLevel: "low",
       maxLength: 600,
-      defaultValue: "使用简体中文，语言自然流畅，适合网文阅读节奏。",
+      defaultValue: "使用作品所选创作语言（默认简体中文），语言自然流畅，适合网文阅读节奏。",
     },
   ],
   slots: [
@@ -107,7 +108,7 @@ export const chapterWriterPrompt: PromptAsset<ChapterWriterPromptInput, string, 
       key: "writer.tonePreference",
       label: "语气与节奏",
       description: "调整正文语气、节奏和读感倾向。",
-      default: "使用简体中文，语言自然流畅，适合网文阅读节奏。",
+      default: "使用作品所选创作语言（默认简体中文），语言自然流畅，适合网文阅读节奏。",
       maxLength: 600,
     },
     {
@@ -189,7 +190,7 @@ export const chapterWriterPrompt: PromptAsset<ChapterWriterPromptInput, string, 
 
     // Resolve slot values (fall back to defaults if no override)
     const tonePreference = slots?.text("writer.tonePreference")
-      ?? "使用简体中文，语言自然流畅，适合网文阅读节奏。";
+      ?? "使用作品所选创作语言（默认简体中文），语言自然流畅，适合网文阅读节奏。";
     const antiAiRules = slots?.text("writer.antiAiRules")
       ?? "控制无效修饰，避免长段空洞描写或「AI感」八股表达。";
     const endingHook = slots?.text("writer.endingHookPreference")
@@ -241,7 +242,7 @@ export const chapterWriterPrompt: PromptAsset<ChapterWriterPromptInput, string, 
 
     return [
       new SystemMessage([
-        "你是中文长篇网络小说写作助手。",
+        "你是长篇网络小说写作助手。",
         "你的任务是根据当前章节任务，生成可直接阅读的正文，而不是提纲或解释。",
         "",
         "【叙事视角】",
@@ -283,12 +284,15 @@ export const chapterWriterPrompt: PromptAsset<ChapterWriterPromptInput, string, 
         "1. " + tonePreference,
         "2. 优先使用具体动作、对话与可感知细节推进，而不是抽象概述。",
         "3. " + antiAiRules,
-        ...CHAPTER_PROSE_QUALITY_RULES.map((rule, index) => `${index + 1}. ${rule}`),
-        "4. 对话应服务推进或冲突，不得成为填充内容。",
-        "5. 每一段叙述尽量同时完成两项以上叙事功能（推进情节、揭示人物、制造张力、建构世界），避免仅完成单一功能的过渡性段落。",
+        ...CHAPTER_PROSE_QUALITY_RULES.map((rule, index) => `${index + 4}. ${rule}`),
+        `${CHAPTER_PROSE_QUALITY_RULES.length + 4}. 对话应服务推进或冲突，不得成为填充内容。`,
+        `${CHAPTER_PROSE_QUALITY_RULES.length + 5}. 每一段叙述尽量同时完成两项以上叙事功能（推进情节、揭示人物、制造张力、建构世界），避免仅完成单一功能的过渡性段落。`,
         "",
         "【风格与续写约束】",
-        "如果存在 style contract 或 continuation constraints，必须优先满足，视为强约束。",
+        "如果存在 style contract（含语感示范样本与去 AI 腔对比）或 continuation constraints，必须优先对齐其句长起伏、留白与说话质感，视为强约束。",
+        context.blocks.some((block) => block.group === "adaptation_carryover")
+          ? "遵循 adaptation_carryover 中适用于本次写作的开篇方向，以及钩子、冲突和回报节奏。本章硬任务和人物硬事实优先。"
+          : "",
         CHAPTER_STYLE_CONTRACT_PRECEDENCE_RULE + "下面的反模式替换同样让位。",
         "如果写作上下文带有文笔样例（style_exemplars），正文的句段长短、对白比例、心理活动的口吻和信息交代的快慢向样例靠拢；只学读感，不搬样例的句子、专名和情节。",
         "",

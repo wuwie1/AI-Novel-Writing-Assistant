@@ -1,5 +1,6 @@
 import { assertModelPurpose, usesLocalProxy } from "@ai-novel/shared/utils/modelConnection/index";
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
+import { formatModelError } from "@ai-novel/shared/errors";
 import { z } from "zod";
 import { prisma } from "../db/prisma";
 import type { LLMProvider, ProviderAuthMode } from "@ai-novel/shared/types/llm";
@@ -17,6 +18,8 @@ import {
   toStructuredOutputStrategy,
 } from "./modelRouter";
 import { invokeStructuredLlmDetailed, summarizeStructuredOutputFailure } from "./structuredInvoke";
+import { describeOllamaConnectionError } from "../platform/llm/diagnostics/ollamaConnection";
+import { withRequiredLlmOutputLimit } from "../platform/llm/execution";
 import { toText } from "../services/novel/novelP0Utils";
 import {
   resolveStructuredOutputProfile,
@@ -64,6 +67,8 @@ export interface ModelRouteConnectivityStatus extends LLMConnectivityStatus {
 }
 
 function toErrorMessage(error: unknown): string {
+  const explanation = formatModelError(error);
+  if (explanation) return explanation;
   const raw = error instanceof Error && error.message.trim()
     ? error.message.trim()
     : "";
@@ -130,16 +135,16 @@ async function testPlainConnection(
     }
     return { ok: true, latency: Date.now() - start, error: null, requestProtocol };
   } catch (error) {
-    return { ok: false, latency: null, error: toErrorMessage(error), requestProtocol };
+    return { ok: false, latency: null, error: describeOllamaConnectionError(target.provider, error) ?? toErrorMessage(error), requestProtocol };
   }
 }
 
-function failedStructuredProbe(error: unknown, requestProtocol: ModelRouteRequestProtocol | null): StructuredConnectivityProbeStatus {
+function failedStructuredProbe(error: unknown, requestProtocol: ModelRouteRequestProtocol | null, provider?: LLMProvider): StructuredConnectivityProbeStatus {
   const summary = summarizeStructuredOutputFailure({ error, fallbackAvailable: false });
   return {
     ok: false,
     latency: null,
-    error: toErrorMessage(error),
+    error: (provider && describeOllamaConnectionError(provider, error)) ?? toErrorMessage(error),
     requestProtocol,
     strategy: null,
     reasoningForcedOff: false,
@@ -191,7 +196,7 @@ async function testStructuredConnection(
       profileFamily: result.diagnostics.profile.family,
     };
   } catch (error) {
-    return failedStructuredProbe(error, requestProtocol);
+    return failedStructuredProbe(error, requestProtocol, target.provider);
   }
 }
 
@@ -229,7 +234,7 @@ async function testConnection(input: {
   let structured: StructuredConnectivityProbeStatus | null = null;
   if (probeMode !== "structured") {
     for (const requestProtocol of protocols) {
-      const attempt = await testPlainConnection(target, requestProtocol, reasoningProbe ? 256 : 16);
+      const attempt = await withRequiredLlmOutputLimit(() => testPlainConnection(target, requestProtocol, reasoningProbe ? 256 : 16));
       if (!plain || attempt.ok) plain = attempt;
       if (attempt.ok) break;
     }
@@ -237,7 +242,7 @@ async function testConnection(input: {
   if (probeMode !== "plain") {
     for (const requestProtocol of protocols) {
       for (const format of getStructuredFormatCandidates({ ...target, requestProtocol, preferred: input.structuredResponseFormat })) {
-        const attempt = await testStructuredConnection(target, requestProtocol, format, reasoningProbe ? 512 : 256);
+        const attempt = await withRequiredLlmOutputLimit(() => testStructuredConnection(target, requestProtocol, format, reasoningProbe ? 512 : 256));
         if (!structured || attempt.ok) structured = attempt;
         if (attempt.ok) break;
       }

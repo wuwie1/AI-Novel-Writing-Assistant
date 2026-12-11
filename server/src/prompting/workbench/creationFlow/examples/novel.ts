@@ -56,7 +56,19 @@ const novelShortStorySegmentWriteExamplePlan = {
 };
 
 export const novelExamples: Record<string, unknown> = {
-  "novel.director.character_profile_dialogue@v1": {
+  "novel.director.book_opening_agent@v2": {
+    catalogText: "〈题材、故事模式与参考作品〉", currentBriefText: "〈当前开书方案〉",
+    history: [], requestText: "我想写一个守夜人发现故乡秘密的故事。",
+  },
+  "novel.director.book_edit_research@v1": {
+    snapshotText: "〈本书现有进度与创作资料〉", history: [],
+    requestText: "核对第一章藏起的钥匙是否与后面的情节一致。",
+  },
+  "novel.director.book_edit_agent@v1": {
+    snapshotText: "〈本书现有进度与创作资料〉", researchContext: "〈核对后的章节事实〉", history: [],
+    requestText: "把钥匙的伏笔安排进下一章，保留已经写完的正文。",
+  },
+  "novel.director.character_profile_dialogue@v2": {
     storyInput: "海商在边城建立第一家船行。",
     character: {
       name: "林晚", role: "船行掌柜", storyFunction: "带队开辟航线", personality: "谨慎",
@@ -64,6 +76,24 @@ export const novelExamples: Record<string, unknown> = {
       fear: "船队再次散伙", secret: "家人留下未付船款", moralLine: "不会抛下同伴", appearance: "常穿短褂", voiceTexture: "说话干脆",
     },
     otherNames: ["沈砚舟"], renameBlockedReason: null, requestText: "让她更有辨识度，保留现有经历。", history: [], priorProposal: null,
+  },
+  "novel.director.character_profile_impact@v1": {
+    character: {
+      name: "林晚",
+      before: { name: "林晚", role: "船行掌柜", personality: "谨慎" },
+      after: { name: "林晚", role: "船行掌柜", personality: "谨慎但更愿意冒险" },
+    },
+    candidates: [{
+      id: "synopsis:novel-1:description",
+      resourceType: "synopsis",
+      resourceId: "novel-1",
+      title: "小说简介与卖点",
+      field: "description",
+      before: "旧简介里提到林晚。",
+      evidence: "旧简介里提到林晚。",
+      updatedAt: "2026-11-23T00:00:00.000Z",
+      applyMode: "replace",
+    }],
   },
   "novel.volume.summary_emphasis@v1": { volumes: [{ id: "v1", summary: "船队被困在封冻的港口，船长决定弃船走陆路。" }] },
   "novel.character.initial_schedule@v1": {
@@ -90,20 +120,21 @@ export const novelExamples: Record<string, unknown> = {
     previousContinuity: "〈前文连续性〉",
     previousContentTail: "〈前文结尾〉",
   },
-  "novel.short_story.full.audit@v5": {
+  "novel.short_story.full.audit@v6": {
     originalIdea: "〈原始想法〉",
     understanding: "〈理解结果〉",
     direction: novelShortStoryPlanExampleDirection,
     plan: novelShortStorySegmentWriteExamplePlan,
     content: "〈内容〉",
   },
-  "novel.short_story.patch.repair@v7": {
+  "novel.short_story.patch.repair@v9": {
     audit: {
-      decision: "accepted",
+      decision: "patchable",
       summary: "〈摘要〉",
-      issues: [{ code: "〈代码〉", description: "〈描述〉", affectedSegmentOrders: [1] }],
+      issues: [{ code: "〈代码〉", category: "style_expression", description: "〈描述〉", affectedSegmentOrders: [1] }],
     },
-    segments: [{ order: 1, content: "〈内容〉", humanEdited: true }],
+    segments: [{ order: 1, content: "〈内容〉", humanEdited: false }],
+    allowedSegmentOrders: [1],
     originalIdea: "〈原始想法〉",
     understanding: "〈理解结果〉",
     direction: novelShortStoryPlanExampleDirection,
@@ -180,7 +211,7 @@ export const novelExamples: Record<string, unknown> = {
   "novel.character.dialogue.turn@v1": {},
   "novel.volume.chapter_purpose@v3": { detailMode: "purpose" },
   "novel.volume.chapter_boundary@v1": { detailMode: "purpose" },
-  "novel.volume.chapter_task_sheet@v3": { detailMode: "purpose" },
+  "novel.volume.chapter_task_sheet@v4": { detailMode: "purpose" },
   "novel.volume.rebalance.adjacent@v1": {},
   "novel.characterDynamics.chapterExtract@v2": {
     novelTitle: "〈书名〉",

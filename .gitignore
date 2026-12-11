@@ -1,6 +1,7 @@
 .idea
 node_modules/
 dist/
+*.tsbuildinfo
 .turbo/
 novels/
 .DS_Store
@@ -33,6 +34,8 @@ proxy/config.toml
 /data/
 /logs/
 .tmp/
+demo/.state/
+demo/.build/
 .codegraph/
 .trae/
 server/.tmp/

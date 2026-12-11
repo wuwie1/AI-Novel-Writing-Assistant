@@ -27,11 +27,13 @@ export type EnsureChapterExecutionContractOptions = Pick<
   "provider" | "model" | "temperature" | "guidance" | "chapterTaskSheetQualityMode" | "entrypoint" | "taskId" | "signal" | "chapterContractPorts"
 > & {
   taskStyleProfileId?: string;
+  /** In fast execution mode, reuse a structurally compatible contract without an extra pre-write continuity LLM call. */
+  skipContinuityReview?: boolean;
 };
 
 
 export interface ChapterContractPreparationPorts {
-  db: Pick<Prisma.TransactionClient, "chapter" | "volumePlan" | "volumePlanVersion">;
+  db: Pick<Prisma.TransactionClient, "chapter" | "volumePlan" | "volumePlanVersion" | "chapterArtifactSyncCheckpoint" | "outlineBookBinding" | "directorNextArtifact">;
   readWorkspace: (novelId: string) => Promise<VolumePlanDocument>;
   generateDocument: typeof generateVolumePlanDocument;
   reviewContinuity: typeof reviewChapterExecutionContinuity;

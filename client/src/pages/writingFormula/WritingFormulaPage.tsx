@@ -1,4 +1,5 @@
 import { EntityDirectory, useEntityListHost, useRouteFields } from "@/platform";
+import { getLocale, i18n as uiI18n, useTranslation as useUiTranslation, toUiText as uiTextValue } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
@@ -6,8 +7,10 @@ import type {
   StyleProfile,
   StyleProfileFeature,
 } from "@ai-novel/shared/types/styleEngine";
+import { matchesAssetLanguage, resolveBuiltInAssetLanguage } from "@ai-novel/shared/types/writingLanguageDefaults";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import OpenInCreativeHubButton from "@/components/creativeHub/OpenInCreativeHubButton";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { getNovelDetail, getNovelList } from "@/api/novel";
 import { queryKeys } from "@/api/queryKeys";
@@ -45,10 +48,12 @@ import {
   prettyJson,
 } from "./writingFormula.utils";
 import { normalizeWritingFormulaMode } from "./writingFormulaV2.shared";
+import { writingFeedback, writingFeedbackError, presentWritingFeedback, type WritingFormulaFeedback } from "./presentation/feedback";
 
 type WorkspaceDialog = null | "editor" | "workbench" | "clean";
 
 export default function WritingFormulaPage() {
+  useUiTranslation("writingFormula");
   const llm = useLLMStore();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -59,7 +64,7 @@ export default function WritingFormulaPage() {
   const [webProfileId, setWebProfileId] = useState("");
   const selectedProfileId = host ? searchParams.get("styleId") ?? "" : webProfileId;
   const setSelectedProfileId = (id: string) => host ? updateRoute({styleId: id}) : setWebProfileId(id);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState<WritingFormulaFeedback>("");
   const [activeWorkspaceDialog, setActiveWorkspaceDialog] = useState<WorkspaceDialog>(
     searchParams.get("profileId") ? "editor" : null,
   );
@@ -98,6 +103,9 @@ export default function WritingFormulaPage() {
   const [testWriteOutput, setTestWriteOutput] = useState("");
   const [detectInput, setDetectInput] = useState("");
   const [rewritePreview, setRewritePreview] = useState("");
+  const [showAllLanguages, setShowAllLanguages] = useState(false);
+
+  const currentLocale = getLocale();
 
   const activeMode = normalizeWritingFormulaMode(searchParams.get("mode"));
   const incomingProfileId = searchParams.get("profileId") ?? "";
@@ -133,9 +141,34 @@ export default function WritingFormulaPage() {
     queryFn: () => getStyleBindings(),
   });
 
-  const profiles = profilesQuery.data?.data ?? [];
-  const templates = templatesQuery.data?.data ?? [];
-  const antiAiRules = antiAiRulesQuery.data?.data ?? [];
+  const allProfiles = profilesQuery.data?.data ?? [];
+  const allTemplates = templatesQuery.data?.data ?? [];
+  const allAntiAiRules = antiAiRulesQuery.data?.data ?? [];
+  const profiles = useMemo(
+    () => (showAllLanguages
+      ? allProfiles
+      : allProfiles.filter((profile) =>
+        profile.id === selectedProfileId
+        || matchesAssetLanguage(resolveBuiltInAssetLanguage("styleProfile", profile.sourceRefId), currentLocale),
+      )),
+    [allProfiles, currentLocale, selectedProfileId, showAllLanguages],
+  );
+  const templates = useMemo(
+    () => (showAllLanguages
+      ? allTemplates
+      : allTemplates.filter((template) =>
+        matchesAssetLanguage(resolveBuiltInAssetLanguage("styleTemplate", template.key), currentLocale),
+      )),
+    [allTemplates, currentLocale, showAllLanguages],
+  );
+  const antiAiRules = useMemo(
+    () => (showAllLanguages
+      ? allAntiAiRules
+      : allAntiAiRules.filter((rule) =>
+        matchesAssetLanguage(resolveBuiltInAssetLanguage("antiAiRule", rule.key), currentLocale),
+      )),
+    [allAntiAiRules, currentLocale, showAllLanguages],
+  );
   const bindings = bindingsQuery.data?.data ?? [];
   const allBindings = allBindingsQuery.data?.data ?? [];
   const novelOptions = (novelListQuery.data?.data?.items ?? []).map((novel) => ({
@@ -157,7 +190,7 @@ export default function WritingFormulaPage() {
   );
   const landingProfileItems = useMemo(
     () => buildLandingProfileItems({ profiles, allBindings, novelTitleMap }),
-    [allBindings, novelTitleMap, profiles],
+    [allBindings, novelTitleMap, profiles, uiI18n.resolvedLanguage],
   );
 
   const openWorkspaceDialog = (dialog: Exclude<WorkspaceDialog, null>, profileId?: string) => {
@@ -169,7 +202,7 @@ export default function WritingFormulaPage() {
     setEditorFocusIntent(dialog === "editor" ? "editor" : null);
   };
 
-  const handleCreatedProfile = (profile: StyleProfile, successMessage: string) => {
+  const handleCreatedProfile = (profile: StyleProfile, successMessage: WritingFormulaFeedback) => {
     setSelectedProfileId(profile.id);
     setMessage(successMessage);
     setCreateDialogOpen(false);
@@ -239,7 +272,7 @@ export default function WritingFormulaPage() {
     setActiveWorkspaceDialog("editor");
     setEditorFocusIntent("editor");
     if (incomingSource === "book-analysis") {
-      setMessage(`写法“${incomingProfile.name}”来自拆书结果，你可以继续检查规则、试写，或绑定到目标。`);
+      setMessage(writingFeedback("fromBookAnalysis", {name: incomingProfile.name}));
     }
     setSearchParams(nextSearchParams, { replace: true });
   }, [incomingProfileId, incomingSource, profiles, searchParams, setSearchParams]);
@@ -302,7 +335,7 @@ export default function WritingFormulaPage() {
     },
     onExtractionTaskQueued: (task) => {
       setCreateDialogOpen(false);
-      setMessage(`写法提取任务“${task.title}”已提交。系统会在后台自动提取并保存，完成后会自动打开结果。`);
+      setMessage(writingFeedback("extractionQueued", {title: task.title}));
     },
     onFlowMessage: setMessage,
   });
@@ -317,7 +350,7 @@ export default function WritingFormulaPage() {
   const reextractFeaturesMutation = useMutation({
     mutationFn: async () => {
       if (!selectedProfileId || !editor.sourceContent.trim()) {
-        throw new Error("请先准备原文样本。");
+        throw writingFeedbackError("sourceRequired");
       }
 
       return extractStyleFeaturesFromText({
@@ -348,8 +381,8 @@ export default function WritingFormulaPage() {
       }));
       setMessage(
         extractedFeatures.length > 0
-          ? `已重新提取 ${extractedFeatures.length} 条特征，请确认后保存。`
-          : "这次仍然没有生成可用特征，建议检查原文样本是否足够完整。",
+          ? writingFeedback("featuresExtracted", {quantity: extractedFeatures.length})
+          : writingFeedback("noFeatures"),
       );
     },
   });
@@ -377,7 +410,7 @@ export default function WritingFormulaPage() {
       });
     },
     onSuccess: async () => {
-      setMessage("写法资产保存完成。");
+      setMessage(writingFeedback("saved"));
       await refreshStyleData();
     },
   });
@@ -385,7 +418,7 @@ export default function WritingFormulaPage() {
   const deleteProfileMutation = useMutation({
     mutationFn: (id: string) => deleteStyleProfile(id),
     onSuccess: async (_response, deletedProfileId) => {
-      setMessage("这套写法已删除。");
+      setMessage(writingFeedback("deleted"));
       if (deletedProfileId === selectedProfileId) {
         setSelectedProfileId("");
         setActiveWorkspaceDialog(null);
@@ -415,7 +448,7 @@ export default function WritingFormulaPage() {
       });
     },
     onSuccess: async () => {
-      setMessage("这套写法会参与目标对象的生成。");
+      setMessage(writingFeedback("linked"));
       await refreshStyleData();
     },
   });
@@ -430,7 +463,7 @@ export default function WritingFormulaPage() {
   const testWriteMutation = useMutation({
     mutationFn: () => {
       if (!selectedProfileId) {
-        throw new Error("请先选择写法资产。");
+        throw writingFeedbackError("styleRequired");
       }
 
       return testWriteWithStyleProfile(selectedProfileId, {
@@ -450,7 +483,7 @@ export default function WritingFormulaPage() {
   const detectionMutation = useMutation({
     mutationFn: async () => {
       if (!selectedProfileId) {
-        throw new Error("请先选择写法资产。");
+        throw writingFeedbackError("styleRequired");
       }
 
       const sourceContent = detectInput;
@@ -469,7 +502,7 @@ export default function WritingFormulaPage() {
   const rewriteMutation = useMutation({
     mutationFn: async () => {
       if (!selectedProfileId) {
-        throw new Error("请先选择写法资产。");
+        throw writingFeedbackError("styleRequired");
       }
 
       const sourceContent = detectInput;
@@ -484,7 +517,7 @@ export default function WritingFormulaPage() {
     },
     onSuccess: (response) => {
       setRewritePreview(response.data?.content ?? "");
-      setMessage(response.data?.content === response.sourceContent ? "保留原稿，可查看写法建议。" : "比较修订预览，确认需要的修改。");
+      setMessage(writingFeedback(response.data?.content === response.sourceContent ? "originalRetained" : "revisionReady"));
     },
   });
 
@@ -503,13 +536,20 @@ export default function WritingFormulaPage() {
     <div className="writing-formula-theme flex h-full min-h-0 flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-2">
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">写法引擎</h1>
-          <p className="text-sm leading-6 text-muted-foreground">保存喜欢的叙事风格，让后续正文保持一致的语言、节奏与人物表达。</p>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">{uiI18n.t("writingStyles2", {ns: "writingFormula"})}</h1>
+          <p className="text-sm leading-6 text-muted-foreground">{uiI18n.t("saveNarrativeStylesToKeepLanguagePacingAndCharacter", {ns: "writingFormula"})}</p>
         </div>
-        <OpenInCreativeHubButton bindings={{ styleProfileId: selectedProfileId || null }} label="带去创作中枢" variant="ghost" />
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={() => setShowAllLanguages((prev) => !prev)}>
+            {showAllLanguages
+              ? uiI18n.t("currentLanguageOnly", {ns: "common"})
+              : uiI18n.t("showAllLanguages", {ns: "common"})}
+          </Button>
+          <OpenInCreativeHubButton bindings={{ styleProfileId: selectedProfileId || null }} label={uiI18n.t("useInCreativeHub", {ns: "writingFormula"})} variant="ghost" />
+        </div>
       </div>
 
-      {message ? <div role="status" className="rounded-lg bg-muted/30 px-4 py-3 text-sm">{message}</div> : null}
+      {message ? <div role="status" className="rounded-lg bg-muted/30 px-4 py-3 text-sm">{presentWritingFeedback(message)}</div> : null}
 
       {activeMode === "book-style" ? (
         <WritingFormulaBookStyleFlow
@@ -520,7 +560,7 @@ export default function WritingFormulaPage() {
         />
       ) : null}
 
-      <EntityDirectory collection="style-profiles" title="写法资产" selection={selectedProfileId || null}
+      <EntityDirectory collection="style-profiles" title={uiI18n.t("writingStyles", {ns: "writingFormula"})} selection={selectedProfileId || null}
         rows={landingProfileItems.map(profile => ({id: profile.id, label: profile.name, description: profile.summaryLine}))}
         onSelect={setSelectedProfileId} onClear={() => updateRoute({styleId: null}, true)}
         pending={profilesQuery.isLoading} error={profilesQuery.isError} retry={() => void profilesQuery.refetch()}/>
@@ -533,8 +573,8 @@ export default function WritingFormulaPage() {
         onUseProfileForClean={(profileId) => openWorkspaceDialog("clean", profileId)}
         onDeleteProfile={(profileId) => {
           const profile = profiles.find((item) => item.id === profileId);
-          const profileName = profile?.name ?? "这套写法";
-          const confirmed = window.confirm(`确认删除“${profileName}”吗？删除后无法恢复。`);
+          const profileName = profile?.name ?? uiI18n.t("presentation.thisWritingStyle", {ns: "writingFormula"});
+          const confirmed = window.confirm(uiI18n.t("presentation.deleteStyleConfirm", {ns: "writingFormula", name: profileName}));
           if (!confirmed) {
             return;
           }
@@ -544,7 +584,7 @@ export default function WritingFormulaPage() {
         profileItems={host ? landingProfileItems.filter(item => item.id === selectedProfileId) : landingProfileItems}
         selectedProfileId={selectedProfileId}
         loading={profilesQuery.isLoading}
-        error={profilesQuery.isError ? "写法资产加载失败，请重新加载。" : undefined}
+        error={profilesQuery.isError ? uiI18n.t("presentation.couldNotLoadWritingStylesTryAgain", {ns: "writingFormula"}) : undefined}
         onRetry={() => { void profilesQuery.refetch(); }}
       />
 
@@ -585,10 +625,8 @@ export default function WritingFormulaPage() {
       >
         <DialogContent ref={editorDialogRef} className="writing-formula-theme !flex h-[88vh] w-[min(1180px,96vw)] max-w-none flex-col gap-0 overflow-hidden p-0">
           <DialogHeader className="border-b px-6 py-5 pr-14">
-            <DialogTitle>编辑当前写法</DialogTitle>
-            <DialogDescription>
-              调整写法说明、规则与反 AI 约束，保存后用于后续生成和检查。
-            </DialogDescription>
+            <DialogTitle>{uiI18n.t("editSelectedStyle", {ns: "writingFormula"})}</DialogTitle>
+            <DialogDescription>{uiI18n.t("refineTheDescriptionRulesAndAntiAiConstraintsThen", {ns: "writingFormula"})}</DialogDescription>
           </DialogHeader>
 
           <div className="h-full min-h-0 overflow-hidden p-6 pt-4">
@@ -634,10 +672,8 @@ export default function WritingFormulaPage() {
       >
         <DialogContent className="writing-formula-theme !flex h-[84vh] w-[min(1080px,94vw)] max-w-none flex-col gap-0 overflow-hidden p-0">
           <DialogHeader className="border-b px-6 py-5 pr-14">
-            <DialogTitle>当前写法的应用与测试</DialogTitle>
-            <DialogDescription>
-              将这套写法绑定到作品或章节，先试写一段正文，比较效果。
-            </DialogDescription>
+            <DialogTitle>{uiI18n.t("applyAndTestTheSelectedStyle", {ns: "writingFormula"})}</DialogTitle>
+            <DialogDescription>{uiI18n.t("linkThisStyleToANovelOrChapterAnd", {ns: "writingFormula"})}</DialogDescription>
           </DialogHeader>
 
           <div className="h-full min-h-0 overflow-auto p-6 pt-4">
@@ -667,10 +703,8 @@ export default function WritingFormulaPage() {
       >
         <DialogContent className="writing-formula-theme !flex h-[84vh] w-[min(980px,92vw)] max-w-none flex-col gap-0 overflow-hidden p-0">
           <DialogHeader className="border-b px-6 py-5 pr-14">
-            <DialogTitle>去 AI 味</DialogTitle>
-            <DialogDescription>
-              粘贴正文，查看表达问题并比较局部修订预览；采用前请核对人物口吻与设定。
-            </DialogDescription>
+            <DialogTitle>{uiI18n.t("reduceAiTone", {ns: "writingFormula"})}</DialogTitle>
+            <DialogDescription>{uiI18n.t("pasteProseToReviewExpressionIssuesAndCompareA", {ns: "writingFormula"})}</DialogDescription>
           </DialogHeader>
 
           <div className="h-full min-h-0 overflow-auto p-6 pt-4">

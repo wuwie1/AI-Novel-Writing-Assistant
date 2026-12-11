@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useEntityListHost } from "@/platform";
+import { i18n as uiI18n, useTranslation as useUiTranslation, toUiText as uiTextValue } from "@/i18n";
 import type { CreativeHubThread } from "@ai-novel/shared/types/creativeHub";
 import { RefreshCw } from "lucide-react";
 import { WorkspaceStateNotice } from "@/components/workspace";
@@ -25,10 +26,10 @@ interface CreativeHubThreadListProps {
 }
 
 function toStatusLabel(status: CreativeHubThread["status"]): string {
-  if (status === "busy") return "执行中";
-  if (status === "interrupted") return "待确认";
-  if (status === "error") return "异常";
-  return "空闲";
+  if (status === "busy") return uiI18n.t("display.busy", {ns: "creativeHub"});
+  if (status === "interrupted") return uiI18n.t("display.pendingStatusLabel", {ns: "creativeHub"});
+  if (status === "error") return uiI18n.t("display.errorStatus", {ns: "creativeHub"});
+  return uiI18n.t("display.idleStatus", {ns: "creativeHub"});
 }
 
 function toStatusVariant(
@@ -55,9 +56,11 @@ export default function CreativeHubThreadList({
   onArchive,
   onDelete,
 }: CreativeHubThreadListProps) {
+  useUiTranslation("workspace");
   const host = useEntityListHost();
   const [search, setSearch] = useState("");
   const visible = threads.filter(t => (t.title ?? "").toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
+  useUiTranslation("creativeHub");
   return (
     <Card
       className="flex h-full min-h-0 flex-col rounded-lg shadow-none"
@@ -65,28 +68,28 @@ export default function CreativeHubThreadList({
     >
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between gap-2">
-          <CardTitle className="text-base">创作线程</CardTitle>
+          <CardTitle className="text-base">{uiI18n.t("creationThreads", {ns: "creativeHub"})}</CardTitle>
           <Badge variant="outline">{threads.length}</Badge>
         </div>
       </CardHeader>
       <CardContent className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
-        {host && <input aria-label="搜索已加载的对话" placeholder="搜索已加载的对话" value={search} onChange={e=>setSearch(e.target.value)}/>}
-        {search && !visible.length && <p>没有匹配的对话。</p>}
+        {host && <input aria-label={uiI18n.t("searchConversations", {ns: "workspace"})} placeholder={uiI18n.t("searchConversations", {ns: "workspace"})} value={search} onChange={e=>setSearch(e.target.value)}/>}
+        {search && !visible.length && <p>{uiI18n.t("noConversations", {ns: "workspace"})}</p>}
         <Button className="h-9 w-full" onClick={onCreate} disabled={actionPending || actionDisabled}>
-          {actionPending ? "正在创建..." : "新建线程"}
+          {actionPending ? uiI18n.t("creating", {ns: "creativeHub"}) : uiI18n.t("newThread", {ns: "creativeHub"})}
         </Button>
         {loading ? (
-          <WorkspaceStateNotice compact loading tone="info" title="正在加载线程" description="请稍候。" />
+          <WorkspaceStateNotice compact loading tone="info" title={uiI18n.t("loadingThreads", {ns: "creativeHub"})} description={uiI18n.t("pleaseWait", {ns: "creativeHub"})} />
         ) : errorMessage ? (
           <WorkspaceStateNotice
             compact
             tone="danger"
-            title="线程列表加载失败"
+            title={uiI18n.t("threadListLoadFailed", {ns: "creativeHub"})}
             description={errorMessage}
             action={onRetry ? (
               <Button type="button" size="sm" variant="outline" disabled={retryPending} onClick={onRetry}>
                 <RefreshCw className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                {retryPending ? "正在重试..." : "重试"}
+                {retryPending ? uiI18n.t("retrying", {ns: "creativeHub"}) : uiI18n.t("retry", {ns: "creativeHub"})}
               </Button>
             ) : null}
           />
@@ -112,12 +115,12 @@ export default function CreativeHubThreadList({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 truncate text-sm font-medium text-foreground">
-                        {thread.title}{current ? " · 当前" : ""}
+                        {thread.title}{current ? (" " + uiI18n.t("currentIndicator", {ns: "creativeHub"})) : ""}
                       </div>
                       <Badge variant={toStatusVariant(thread.status)}>{toStatusLabel(thread.status)}</Badge>
                     </div>
                     <div className="mt-1 text-xs leading-4 text-muted-foreground">
-                      {thread.resourceBindings.novelId ? "已绑定小说" : "未绑定小说"}
+                      {thread.resourceBindings.novelId ? uiI18n.t("novelBound", {ns: "creativeHub"}) : uiI18n.t("noNovelBound", {ns: "creativeHub"})}
                     </div>
                   </button>
                   <div className="mt-2 flex gap-2">
@@ -129,7 +132,7 @@ export default function CreativeHubThreadList({
                       onClick={() => onArchive(thread.id, !thread.archived)}
                       disabled={pending || actionDisabled}
                     >
-                      {pending ? "处理中..." : thread.archived ? "取消归档" : "归档"}
+                      {pending ? uiI18n.t("processing_c1fd81", {ns: "creativeHub"}) : thread.archived ? uiI18n.t("unarchive", {ns: "creativeHub"}) : uiI18n.t("archive", {ns: "creativeHub"})}
                     </Button>
                     <Button
                       type="button"
@@ -138,17 +141,13 @@ export default function CreativeHubThreadList({
                       className="h-7 px-2 text-xs text-destructive hover:text-destructive"
                       onClick={() => onDelete(thread.id)}
                       disabled={pending || actionDisabled}
-                    >
-                      删除
-                    </Button>
+                    >{uiI18n.t("delete", {ns: "creativeHub"})}</Button>
                   </div>
                 </div>
               );
             })}
             {threads.length === 0 ? (
-              <div className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
-                创建线程后，可以围绕同一小说持续保留创作目标和执行记录。
-              </div>
+              <div className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">{uiI18n.t("threadCreationHint", {ns: "creativeHub"})}</div>
             ) : null}
           </div>
         )}

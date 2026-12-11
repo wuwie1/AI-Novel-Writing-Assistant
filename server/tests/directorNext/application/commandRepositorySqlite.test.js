@@ -19,10 +19,7 @@ const serverRoot = path.join(repoRoot, "server");
 const Database = require(require.resolve("better-sqlite3", { paths: [serverRoot] }));
 const databasePath = process.env.DATABASE_URL.slice("file:".length);
 const raw = new Database(databasePath);
-const migrationRoot = path.join(serverRoot, "src/prisma/migrations.sqlite");
-for (const name of fs.readdirSync(migrationRoot).filter((name) => name.startsWith("20261001")).sort()) {
-  raw.exec(fs.readFileSync(path.join(migrationRoot, name, "migration.sql"), "utf8"));
-}
+raw.exec(require(path.join(serverRoot, "tests/production/persistence/sqliteFixture.cjs")).fullSchemaSql());
 raw.close();
 const { prisma } = require(path.join(serverRoot, "dist/db/prisma"));
 const { PrismaRunRepository, PrismaCommandRepository } = require(path.join(serverRoot, "dist/modules/director/infrastructure"));
@@ -30,6 +27,7 @@ const { CommandService } = require(path.join(serverRoot, "dist/modules/director/
 const { contract } = require(path.join(serverRoot, "tests/directorNext/fixtures"));
 
 (async () => {
+  await prisma.novel.create({data: {id: "novel-1", title: "测试小说"}});
   let sequence = 0;
   const runRepository = new PrismaRunRepository(prisma);
   const commandRepository = new PrismaCommandRepository(prisma);
@@ -101,6 +99,64 @@ const { contract } = require(path.join(serverRoot, "tests/directorNext/fixtures"
   await service.execute({type: 'resume', runId: back.runId, expectedVersion: paused.controlVersion, idempotencyKey: 'user-resume'});
   assert.equal((await runRepository.getControl(back.runId)).status, 'running');
   assert.deepEqual(await prisma.directorNextArtifact.findMany(), savedBeforePause);
+
+  // #325: switching a book to a newer directorEpoch must ignore & retire stale-epoch active runs and stamp the new epoch on openRun.
+  await prisma.novel.create({data: {id: "novel-epoch", title: "旧书切换V2", directorVersion: "v2", directorEpoch: 1}});
+  await prisma.directorNextRun.create({
+    data: {
+      id: "stale-epoch-0-run",
+      novelId: "novel-epoch",
+      driver: "assisted",
+      planVersion: "director-next-v1",
+      contractJson: JSON.stringify(contract({runId: "stale-epoch-0-run", novelId: "novel-epoch", driver: "assisted"})),
+    },
+  });
+  await prisma.directorNextRunControl.create({
+    data: {
+      runId: "stale-epoch-0-run",
+      novelId: "novel-epoch",
+      version: 0,
+      status: "queued",
+      pauseJson: null,
+      gateJson: null,
+      cursorStepId: null,
+      failureReason: null,
+    },
+  });
+  assert.equal(await runRepository.findActiveRunIdByNovel("novel-epoch"), null);
+
+  const epochCommandRepository = new PrismaCommandRepository(prisma, {
+    beforeOpen: async (novelId, tx) => {
+      const book = await tx.novel.findUniqueOrThrow({where: {id: novelId}, select: {directorEpoch: true}});
+      return book.directorEpoch;
+    },
+  });
+  const epochService = new CommandService({
+    runRepository,
+    commandRepository: epochCommandRepository,
+    runtime: { nextId: () => "epoch-id-" + (++sequence) },
+    contractFactory: ({ runId, novelId, driver, stepIdsInScope }) => contract({ runId, novelId, driver, stepIdsInScope }),
+  });
+  const openedAtEpoch1 = await epochService.execute({
+    type: "open_run",
+    novelId: "novel-epoch",
+    driver: "assisted",
+    stepIdsInScope: null,
+    idempotencyKey: "open-epoch-1",
+  });
+  assert.equal((await runRepository.getContract(openedAtEpoch1.runId)).executionEpoch, 1);
+  assert.equal((await runRepository.getControl("stale-epoch-0-run")).status, "failed");
+  assert.equal(await runRepository.findActiveRunIdByNovel("novel-epoch"), openedAtEpoch1.runId);
+  await assert.rejects(
+    () => epochService.execute({
+      type: "open_run",
+      novelId: "novel-epoch",
+      driver: "assisted",
+      stepIdsInScope: null,
+      idempotencyKey: "open-epoch-1-conflict",
+    }),
+    (error) => error.name === "ActiveRunConflictError" && error.activeRunId === openedAtEpoch1.runId,
+  );
   await prisma.$disconnect();
 })().catch(async (error) => {
   console.error(error);

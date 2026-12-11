@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const ts = require("typescript");
+const ts = require("typescript-legacy");
 
 // Only explicit doubles can cross the module boundary: no production DB or LLM imports.
 function loadRuntimeSource(filename, imports) {
@@ -69,8 +69,11 @@ function createPipelineHarness({
       },
     },
     "../chapterPatchRepairService": { ChapterPatchRepairFailedError: class extends Error {} },
+    "../director/reference/AdaptationProperNounCheck": require("../../dist/services/novel/director/reference/AdaptationProperNounCheck.js"),
     "./selection/ChapterRepairCandidateSelection": selectionModule,
-    "./repair/ChapterRepairEligibility": loadRuntimeSource("repair/ChapterRepairEligibility.ts", {}),
+    "./repair/ChapterRepairEligibility": loadRuntimeSource("repair/ChapterRepairEligibility.ts", {
+      "@ai-novel/shared/types/creativeCarryoverContract": require("@ai-novel/shared/types/creativeCarryoverContract"),
+    }),
     "./proseQuality": loadRuntimeSource("proseQuality/ProseQualityDetector.ts", PROSE_QUALITY_IMPORTS),
     "./artifactSync/ChapterArtifactSyncResult": {
       ChapterArtifactSyncBoundaryError: class extends Error {

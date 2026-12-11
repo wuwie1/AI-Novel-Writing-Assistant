@@ -12,6 +12,7 @@ export const QUIESCENCE_TABLE_SCHEMA = Object.freeze({
   ImageGenerationTask: ['status', 'pendingManualRecovery', 'retryCount', 'maxRetries', 'heartbeatAt'],
   StyleExtractionTask: ['status', 'pendingManualRecovery', 'retryCount', 'maxRetries', 'heartbeatAt'],
   AgentRun: ['status'],
+  CharacterRenameOperation: ['status', 'leaseOwner', 'leaseExpiresAt'],
   AgentConversationTurn: ['status', 'activeSlot'],
   CreativeHubThread: ['status'],
   AgentApproval: ['status', 'expiresAt'],
@@ -86,6 +87,12 @@ def main():
         baseline=conn.execute("SELECT 1 FROM _prisma_migrations WHERE migration_name=? AND finished_at IS NOT NULL AND rolled_back_at IS NULL", ('20261116135000_invocation_output_budget',)).fetchone()
         if baseline and not applied:
             required={table:columns for table,columns in required.items() if table!='AgentConversationTurn'}
+    rename_migration='20261201223000_character_rename_operations'
+    if 'CharacterRenameOperation' not in tables and 'CharacterRenameItem' not in tables and '_prisma_migrations' in tables:
+        earlier=conn.execute("SELECT 1 FROM _prisma_migrations WHERE migration_name < ? AND finished_at IS NOT NULL AND rolled_back_at IS NULL LIMIT 1",(rename_migration,)).fetchone()
+        newer=conn.execute("SELECT 1 FROM _prisma_migrations WHERE migration_name >= ? LIMIT 1",(rename_migration,)).fetchone()
+        if earlier and not newer:
+            required={table:columns for table,columns in required.items() if table!='CharacterRenameOperation'}
     missing=sorted(set(required)-tables)
     if missing:
         reject('database schema does not contain all covered task tables', [{'kind':'missing_tables','count':len(missing),'tables':missing}]); return
@@ -107,6 +114,13 @@ def main():
         cursor=conn.execute('SELECT * FROM '+quoted)
         for row in cursor:
             values=dict(row)
+            if table=='CharacterRenameOperation':
+                status=values['status']
+                if status=='applying' or values.get('leaseOwner') or values.get('leaseExpiresAt') is not None:
+                    blockers.append({'kind':'active_rename','table':table,'count':1})
+                elif status not in ('preview','partial','rolling_back','completed','completed_with_conflicts','reverted','reverted_with_conflicts'):
+                    blockers.append({'kind':'unknown_status','table':table,'count':1})
+                continue
             if table=='ProductionUnitRun':
                 stage=values.get('activeStage'); key=values.get('activeRequestKey')
                 if bool(stage)!=bool(key): blockers.append({'kind':'invalid_active_request','table':table,'count':1})

@@ -1,7 +1,8 @@
-import type { ShortStoryReferenceSelection, ShortStoryReferenceView } from "./shortStoryReference";
-import type { StructuredDiagnosticSummary } from "./structuredDiagnostics";
-import type { WritingPlatform, WritingPlatformPreference } from "./writingPlatform";
-import type { NovelCreateResourceRecommendation } from "./novelResourceRecommendation";
+import type { WritingLanguage } from "./novel.js";
+import type { ShortStoryReferenceSelection, ShortStoryReferenceView } from "./shortStoryReference.js";
+import type { StructuredDiagnosticSummary } from "./structuredDiagnostics.js";
+import type { WritingPlatform, WritingPlatformPreference } from "./writingPlatform.js";
+import type { NovelCreateResourceRecommendation } from "./novelResourceRecommendation.js";
 
 export type NarrativeForm = "short_story" | "long_novel";
 
@@ -34,6 +35,7 @@ export interface CreationIntentInterpretation {
 }
 
 export interface CreationStudioInterpretRequest {
+  writingLanguage?: WritingLanguage;
   reference?: ShortStoryReferenceSelection;
   idea?: string;
   preferredNarrativeForm?: NarrativeForm;
@@ -42,6 +44,7 @@ export interface CreationStudioInterpretRequest {
 }
 
 export interface CreationStudioRegenerateRequest {
+  writingLanguage?: WritingLanguage;
   reference?: ShortStoryReferenceSelection;
   narrativeForm: NarrativeForm;
   targetWordCount: number;
@@ -50,6 +53,7 @@ export interface CreationStudioRegenerateRequest {
 }
 
 export interface CreationStudioConfirmRequest {
+  writingLanguage?: WritingLanguage;
   directionId: string;
   narrativeForm: NarrativeForm;
   targetWordCount: number;
@@ -58,6 +62,7 @@ export interface CreationStudioConfirmRequest {
 }
 
 export interface CreationStudioTaskProjection {
+  writingLanguage: WritingLanguage;
   referenceSelection?: ShortStoryReferenceSelection;
   reference?: ShortStoryReferenceView | null;
   taskId: string;
@@ -113,8 +118,10 @@ export interface ShortStoryPlanContract {
 export interface ShortStoryQualityResult {
   decision: "accepted" | "patchable" | "replan_required";
   summary: string;
+  expressionReviewCompleted?: true;
   issues: Array<{
     code: string;
+    category?: "story_structure" | "style_expression";
     severity?: "critical" | "standard";
     description: string;
     affectedSegmentOrders: number[];
@@ -137,9 +144,12 @@ export interface ShortStorySegmentProjection {
 
 export interface ShortStoryProjection {
   reference?: ShortStoryReferenceView | null;
+  pendingRevision?: ShortStoryRevisionImpact | null;
+  undoableRevision?: { intentVersionId: string } | null;
   novel: {
     id: string;
     title: string;
+    writingLanguage: WritingLanguage;
     narrativeForm: NarrativeForm;
     targetWordCount: number;
     derivedFromNovelId: string | null;
@@ -158,6 +168,7 @@ export interface ShortStoryProjection {
     status: ShortStoryPlanStatus;
     endingPromise: string;
     qualityDebt: string[];
+    auditResult: ShortStoryQualityResult | null;
     schemaVersion: number;
   } | null;
   segments: ShortStorySegmentProjection[];

@@ -1,4 +1,5 @@
 import type { ApiResponse } from "@ai-novel/shared/types/api";
+import { createUiMessageError } from "@/i18n";
 import { apiClient, type ApiHttpError } from "./client";
 import type {SimpleCreationShelfProjection,VolumePlanDocument} from "@ai-novel/shared/types/novel";
 import {getSimpleCreationShelf,getNovelVolumeWorkspace} from "./novel";
@@ -36,8 +37,28 @@ export async function getDirectorWorkspace(novelId:string): Promise<ApiResponse<
   }
 }
 
+export async function getChapterContractPreview(novelId:string,chapterId:string) {
+  return (await apiClient.get<ApiResponse<import("@ai-novel/shared/types/director/chapterContract/preview").ChapterContractPreview>>(
+    `/director-next/novels/${encodeURIComponent(novelId)}/chapters/${encodeURIComponent(chapterId)}/contract-preview`,
+    {errorPresentation:"inline"})).data;
+}
+
 export async function getDirectorLedgers(novelId:string):Promise<ApiResponse<DirectorWorkspaceLedgers>> {
   return (await apiClient.get<ApiResponse<DirectorWorkspaceLedgers>>(`/director-next/novels/${encodeURIComponent(novelId)}/ledgers`)).data;
+}
+
+export async function getDirectorProductionFlow(
+  novelId: string,
+  chapterId?: string,
+  lang?: "zh-CN" | "en",
+): Promise<ApiResponse<import("@ai-novel/shared/types/director/productionFlow").DirectorProductionFlowProjection>> {
+  const params: Record<string, string> = {};
+  if (chapterId) params.chapterId = chapterId;
+  if (lang) params.lang = lang;
+  return (await apiClient.get<ApiResponse<import("@ai-novel/shared/types/director/productionFlow").DirectorProductionFlowProjection>>(
+    `/director-next/novels/${encodeURIComponent(novelId)}/production-flow`,
+    { params: Object.keys(params).length ? params : undefined, errorPresentation: "inline" },
+  )).data;
 }
 
 export async function annotateVolumeSummaries(novelId: string, volumeIds: string[]) {
@@ -77,6 +98,7 @@ export interface DashboardView {
   nextLaunchRange: {from:number;to:number}|null;
   chapterBudget?: import("@ai-novel/shared/types/director/chapterBudget").DirectorChapterBudgetView;
   unknownClaims?: import("@ai-novel/shared/types/director/unknownClaims").DirectorUnknownClaimsView;
+  replanTarget?: {chapterId: string; chapterOrder: number; planId: string | null; routeSaved: boolean};
   workspaceActivity?: import("@ai-novel/shared/types/director/generation").DirectorWorkspaceActivity;
   progress: { done: number; total: number; source: "artifact_ledger" };
   debts: { count: number; chapterOrders: number[] };
@@ -202,6 +224,20 @@ export async function fillDirectorInitialCharacterSchedule(novelId:string,input:
     `/director-next/novels/${encodeURIComponent(novelId)}/character-appearances/initial-schedule`,input,{timeout:180000})).data;
 }
 
+export interface WorldMapLayoutEnrichmentResult {
+  updatedLocations: number;
+  addedConnections: number;
+  addedForceRelations: number;
+}
+
+export async function enrichDirectorWorldMapLayout(novelId: string, input: { provider: string; model: string }) {
+  return (await apiClient.post<ApiResponse<WorldMapLayoutEnrichmentResult>>(
+    `/director-next/novels/${encodeURIComponent(novelId)}/world-map/enrich-layout`,
+    input,
+    { timeout: 180000 },
+  )).data;
+}
+
 export async function getDirectorNovelCharacterAppearances(novelId: string) {
   const {data} = await apiClient.get<ApiResponse<import('@ai-novel/shared/types/director/characterAppearances').DirectorNovelCharacterAppearances>>(
     `/director-next/novels/${encodeURIComponent(novelId)}/character-appearances`);
@@ -229,6 +265,38 @@ export async function submitDirectorCommand(command: DirectorCommand): Promise<A
     command,
   );
   return data;
+}
+
+export function pauseActiveDirectorRun(view: DashboardView | null | undefined) {
+  if (!view?.runId || (view.mode !== "running" && view.mode !== "queued")) {
+    throw createUiMessageError({
+      key: "directorNext:bookEditNoActiveRunToPause",
+      fallback: "当前没有正在运行的自动创作任务。",
+    });
+  }
+  return submitDirectorCommand({
+    type: "pause",
+    runId: view.runId,
+    expectedVersion: view.sourceTrace.controlVersion,
+    idempotencyKey: createDirectorCommandKey(),
+  });
+}
+
+export async function cancelDirectorRunById(runId: string): Promise<ApiResponse<{ runId: string; controlVersion: number }>> {
+  const detail = await getDirectorRunDetail(runId);
+  const expectedVersion = detail.data?.view.sourceTrace.controlVersion;
+  if (typeof expectedVersion !== "number") {
+    throw createUiMessageError({
+      key: "directorNext:activeRunCancelFailed",
+      fallback: "无法读取当前创作状态，请刷新页面后重试。",
+    });
+  }
+  return submitDirectorCommand({
+    type: "cancel",
+    runId,
+    expectedVersion,
+    idempotencyKey: createDirectorCommandKey(),
+  });
 }
 
 export async function getDirectorUsage(runId:string,params:{cursor?:string;limit?:number}={}) {

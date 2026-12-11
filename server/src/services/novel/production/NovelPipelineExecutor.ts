@@ -1,3 +1,4 @@
+import { withFrozenNovelWritingLanguage } from "../../../prompting/execution/writingLanguage";
 import { manualChapterSyncService, MANUAL_CHAPTER_SYNC_TYPE } from "../chapterEditor/synchronization";
 import { buildChapterArtifactContentHash } from "../runtime/artifactSync/ChapterArtifactContentVersion";
 import {withNovelExecution} from "../../../platform/runtime/execution";
@@ -250,6 +251,7 @@ export class NovelPipelineExecutor {
     if (!existingJob) return;
     const persistedPayload = this.parsePipelinePayload(existingJob.payload);
     const runtimePayload: PipelinePayload = {
+      writingLanguage: persistedPayload.writingLanguage,
       provider: persistedPayload.provider ?? options.provider,
       model: persistedPayload.model ?? (options.model?.trim() || undefined),
       temperature: persistedPayload.temperature ?? options.temperature,
@@ -380,7 +382,10 @@ export class NovelPipelineExecutor {
     };
 
     try {
-      await runWithLlmUsageTracking({
+      const executeBatch = (work: () => Promise<void>) => runtimePayload.directorNext
+        ? work()
+        : withFrozenNovelWritingLanguage(novelId, runtimePayload.writingLanguage, work);
+      await executeBatch(() => runWithLlmUsageTracking({
         generationJobId: jobId,
         workflowTaskId: runtimePayload.workflowTaskId,
         directorTelemetry: shouldRecordDirectorTelemetry,
@@ -424,9 +429,15 @@ export class NovelPipelineExecutor {
           }),
         ]);
         const manuallyEditedChapterIds = new Set<string>();
+        const lockedChapterIds = new Set<string>();
         for (const chapter of chapterCandidates) {
-          const edited = Boolean(chapter.content?.trim()) && chapter.artifactSyncCheckpoints.some(row => row.artifactType === MANUAL_CHAPTER_SYNC_TYPE
-            && row.contentHash === buildChapterArtifactContentHash(chapter.content ?? ""));
+          if (chapter.authorProvenance === "human_locked" && chapter.content?.trim()) {
+            lockedChapterIds.add(chapter.id);
+          }
+          const edited = Boolean(chapter.content?.trim()) && (chapter.authorProvenance === "human_locked"
+            || chapter.authorProvenance === "human_edited"
+            || chapter.artifactSyncCheckpoints.some(row => row.artifactType === MANUAL_CHAPTER_SYNC_TYPE
+              && row.contentHash === buildChapterArtifactContentHash(chapter.content ?? "")));
           if (edited) manuallyEditedChapterIds.add(chapter.id);
           const terminal = chapter.generationState === "approved" || chapter.generationState === "published" || chapter.chapterStatus === "completed";
           if (!chapter.content?.trim() || isCurrentV2ChapterProductionCompleted(chapter) || (!edited && !terminal)) continue;
@@ -451,8 +462,17 @@ export class NovelPipelineExecutor {
           }});
           Object.assign(chapter, refreshed);
         }
+        if (!options.skipCompleted && lockedChapterIds.size > 0) {
+          const firstLocked = chapterCandidates.find((chapter) => lockedChapterIds.has(chapter.id));
+          throw new PipelineIssueAppliedError(
+            firstLocked
+              ? `第 ${firstLocked.order} 章已人工锁定定稿，请先解除锁定后再重新生成。`
+              : "所选范围包含已人工锁定定稿的章节，请先解除锁定后再重新生成。",
+            "pause_for_manual",
+          );
+        }
         const chapters = options.skipCompleted
-          ? chapterCandidates.filter((chapter) => !(runtimePayload.directorNext ? isCurrentV2ChapterProductionCompleted(chapter) : isCurrentChapterProductionCompleted(chapter)))
+          ? chapterCandidates.filter((chapter) => !lockedChapterIds.has(chapter.id) && !(runtimePayload.directorNext ? isCurrentV2ChapterProductionCompleted(chapter) : isCurrentChapterProductionCompleted(chapter)))
           : chapterCandidates;
         if (!novel) {
           throw new Error("任务执行失败：小说或章节不存在");
@@ -693,6 +713,10 @@ export class NovelPipelineExecutor {
                     qualityThreshold,
                     repairMode: runtimePayload.repairMode,
                     artifactSyncMode: runtimePayload.artifactSyncMode,
+                    executionCostMode: issueGovernance?.policy.executionCostMode
+                      ?? (issueGovernance?.policy.issueActions["quality.chapter_below_threshold"] === "pause_for_manual"
+                        ? "strict"
+                        : "balanced"),
                     ...(runtimePayload.directorNext ? {artifactSyncPolicy: "director_v2" as const, finalizedResultScope: jobId, directorRunId: runtimePayload.directorNext.runId} : {}),
                   },
                   {
@@ -987,7 +1011,7 @@ export class NovelPipelineExecutor {
           type: "pipeline:completed",
           payload: { novelId, jobId, status: finalStatus },
         }).catch(() => {});
-      });
+      }));
     } catch (error) {
       if (error instanceof PipelineExecutionLeaseLostError) {
         logPipelineWarn("任务执行租约已转移，旧执行者停止写入", { jobId, novelId });

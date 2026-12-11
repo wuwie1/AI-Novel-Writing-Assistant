@@ -1,5 +1,7 @@
+import {assertRunWriteBoundary, type RunWriteBoundary} from "./execution/runWriteBoundary";
+import {ACTIVE_DIRECTOR_RUN_STATUSES, findActiveRunIdForEpoch} from "./execution/runEpoch";
 import type { Prisma, PrismaClient } from "@prisma/client";
-export type RunOpenBoundary = (novelId: string, tx: Prisma.TransactionClient) => Promise<number>;
+export type RunOpenBoundary = (novelId: string, tx: Prisma.TransactionClient, contract: RunContract) => Promise<number>;
 import { prisma } from "../../../db/prisma";
 import {
   applyEvent,
@@ -14,7 +16,7 @@ import type {
 } from "../domain";
 import type { RunRepository } from "../application/ports";
 
-const ACTIVE_STATUSES = ["queued", "running", "waiting_gate", "paused"] as const;
+const ACTIVE_STATUSES = ACTIVE_DIRECTOR_RUN_STATUSES;
 
 function parseJson<T>(value: string | null): T | null {
   if (!value) {
@@ -54,12 +56,15 @@ function controlUpdate(control: RunControl): Prisma.DirectorNextRunControlUpdate
 
 export class PrismaRunRepository implements RunRepository {
   constructor(private readonly db: PrismaClient = prisma,
-    private readonly beforeOpen?: (novelId: string, tx: Prisma.TransactionClient) => Promise<number>) {}
+    private readonly beforeOpen?: RunOpenBoundary,
+    private readonly assertWritable: RunWriteBoundary = assertRunWriteBoundary) {}
 
   async open(contract: RunContract): Promise<RunControl> {
     const control = initialControl();
     await this.db.$transaction(async (tx) => {
-      const directorEpoch = this.beforeOpen ? await this.beforeOpen(contract.novelId, tx) : 0;
+      const directorEpoch = this.beforeOpen ? await this.beforeOpen(contract.novelId, tx, contract) : 0;
+      await tx.novel.updateMany({where: {id: contract.novelId}, data: {directorEpoch: {increment: 0}}});
+      await this.assertWritable(contract.novelId, tx);
       await tx.directorNextRun.create({
         data: {
           id: contract.runId,
@@ -99,12 +104,7 @@ export class PrismaRunRepository implements RunRepository {
   }
 
   async findActiveRunIdByNovel(novelId: string): Promise<string | null> {
-    const row = await this.db.directorNextRunControl.findFirst({
-      where: { novelId, status: { in: [...ACTIVE_STATUSES] } },
-      select: { runId: true },
-      orderBy: { updatedAt: "desc" },
-    });
-    return row?.runId ?? null;
+    return findActiveRunIdForEpoch(this.db, novelId);
   }
 
   async listRunIds(options: { needsAttention?: boolean; novelId?: string; limit: number }): Promise<string[]> {
@@ -128,6 +128,10 @@ export class PrismaRunRepository implements RunRepository {
       }
       const current = controlFromRow(row);
       const next = applyEvent(current, event, expectedVersion);
+      if (["queued", "running"].includes(next.status)) {
+        await tx.novel.updateMany({where: {id: row.novelId}, data: {directorEpoch: {increment: 0}}});
+        await this.assertWritable(row.novelId, tx);
+      }
       const result = await tx.directorNextRunControl.updateMany({
         where: { runId, version: expectedVersion },
         data: controlUpdate(next),

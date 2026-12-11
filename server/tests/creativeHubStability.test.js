@@ -7,7 +7,7 @@ const test = require('node:test');
 const repo = path.resolve(__dirname, '../..');
 const fromRepo = createRequire(path.join(repo, 'package.json'));
 const fromServer = createRequire(path.join(repo, 'server/package.json'));
-const ts = fromRepo('typescript');
+const ts = fromRepo('typescript-legacy');
 const zod = fromServer('zod');
 // Exercise the real route, graph, and page handlers with in-memory adapters.
 // Reject every unlisted import so these regressions cannot use a database or paid model.
@@ -20,6 +20,7 @@ function load(relative, mocks = {}, globals = {}) {
   sandbox.require = name => {
     if (Object.prototype.hasOwnProperty.call(mocks, name)) return mocks[name];
     if (name === 'zod') return zod;
+    if (name === '@ai-novel/shared/errors' || name.startsWith('@ai-novel/shared/types/')) return fromServer(name);
     if (name === 'node:crypto') return require(name);
     throw new Error('Unapproved diagnostic import blocked: ' + name);
   };
@@ -28,7 +29,12 @@ function load(relative, mocks = {}, globals = {}) {
 }
 const provider = load('server/src/llm/providerSchema.ts');
 const validation = load('server/src/middleware/validate.ts');
-const errors = load('server/src/middleware/errorHandler.ts');
+const validationUiMessage = load('server/src/middleware/errors/validationUiMessage.ts');
+const connectionDetails = load('server/src/middleware/errors/connectionDetails.ts');
+const errors = load('server/src/middleware/errorHandler.ts', {
+  './errors/validationUiMessage': validationUiMessage,
+  './errors/connectionDetails': connectionDetails,
+}, { process: { env: {} } });
 const helpers = load('server/src/creativeHub/creativeHubRuntimeHelpers.ts');
 const routeRegistrations = [];
 const routeGraph = { runThread: async () => {} };
@@ -47,6 +53,7 @@ load('server/src/routes/creativeHub.ts', {
 const streamValidator = routeRegistrations.find(x => x.route.endsWith('/runs/stream')).handlers[0];
 let storedSelection;
 const selection = load('server/src/services/settings/LLMSelectionSettingsService.ts', {
+  '../../platform/deployment/demo/config': { isDemoSandbox: () => false, demoModel: () => ({ provider: 'deepseek', model: 'deepseek-chat' }) },
   '../../db/prisma': { prisma: { appSetting: { upsert: async input => { storedSelection = input.create.value; }, findUnique: async () => ({ value: storedSelection }) } } },
 });
 function validateRequest(payload) {

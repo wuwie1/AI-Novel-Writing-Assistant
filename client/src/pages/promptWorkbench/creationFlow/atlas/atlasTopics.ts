@@ -30,6 +30,7 @@ export const atlasScopes: AtlasScope[] = [
           ["novel.director.candidates", "展开候选方案"],
           ["novel.director.candidate_titles", "为候选取书名"],
           ["novel.director.candidate_dialogue", "讨论候选方案"],
+          ["novel.director.book_opening_agent", "通过对话整理开书方案"],
           ["novel.director.candidate_patch", "修改候选方案", ["discuss"]],
           ["title.generation", "独立拟定书名", ["titles", "retitle"]],
         ] },
@@ -60,6 +61,8 @@ export const atlasScopes: AtlasScope[] = [
           ["novel.creative_carryover.contract", "整理承接的创作约束", ["contract"]],
           ["novel.director.blueprint", "编制导演蓝图", ["story"]],
           ["novel.bible.generate", "编写全书设定集"],
+          ["novel.director.book_edit_research", "查阅本书资料"],
+          ["novel.director.book_edit_agent", "提出整书修改方案"],
         ] },
       { id: "world-build", title: "建立世界骨架", description: "从本书主题或世界草案出发，安排规则、结构和不同层次的设定。", steps: ["world", "reuse-world"],
         prompts: [
@@ -88,6 +91,7 @@ export const atlasScopes: AtlasScope[] = [
           ["world.deepening.integrate_answers", "整合世界补充回答", ["world"]],
           ["world.consistency.check", "检查世界设定一致性", ["world"]],
           ["world.visualization.generate", "将世界设定可视化"],
+          ["world.map.layout", "补齐世界地图方位与路线"],
         ] },
       { id: "cast-build", title: "组建人物阵容", description: "按本书需要生成整套阵容或分步生成人物与关系。", steps: ["cast"],
         prompts: [
@@ -103,6 +107,7 @@ export const atlasScopes: AtlasScope[] = [
         prompts: [
           ["novel.director.cast_dialogue", "讨论当前角色"],
           ["novel.director.character_profile_dialogue", "编辑本书角色资料", ["cast-discussion"]],
+          ["novel.director.character_profile_impact", "分析角色资料改动影响"],
           ["novel.character.castAuto.repair", "修复自动阵容", ["cast"]],
           ["novel.character.castAuto.zhNormalize", "统一自动阵容的中文表述", ["cast"]],
           ["novel.character.castOptions.repair", "修复备选阵容", ["cast"]],

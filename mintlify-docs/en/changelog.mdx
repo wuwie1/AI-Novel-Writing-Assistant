@@ -12,6 +12,39 @@ keywords:
 
 Below is a summary of recent desktop release updates. For the full history, visit the source repository's [release-notes.md](https://github.com/ExplosiveCoderflome/AI-Novel-Writing-Assistant/blob/main/docs/releases/release-notes.md) or the GitHub [Releases](https://github.com/ExplosiveCoderflome/AI-Novel-Writing-Assistant/releases) page.
 
+<Update label="2026-12-09" description="v0.9.1">
+
+- Added a global "Use Provider Default Limit" toggle in Model Route Management so supported requests can use the provider's output-length limit, with the limit source shown in usage logs.
+- Extended "Write Based on a Reference Book" carryover plans across volumes, chapter outlines, and chapter prose, reusing reference writing styles and checking/patching unintended original proper nouns in the novel's writing language.
+- Improved conversational book opening and reference-creation recovery: automatically restores the latest unlaunched session, preserves matching carryover plans and short-story reference modes across retries, and supports continuing after switching adaptation modes.
+- Refined short-story progress and Prompt Workbench examples: the bookshelf displays actual word counts and completion progress for finished short stories, short-story revisions preserve partial drafts on interruption, and sample prompts were added for conversational opening, book-wide editing, research, and short-story revision.
+
+</Update>
+
+<Update label="2026-12-05" description="v0.9.0">
+
+- Optimized the long-form chapter planning, acceptance, and artifact-sync pipeline to cut default per-chapter production token usage roughly in half, and added the Fast Draft (token-saving) issue-policy preset.
+- Redesigned the Director workspace reader (prose-first layout with side-by-side contract preview) and reference views (story plan, worldbuilding, payoffs & inventory, and cast overview) with a cleaner low-border hierarchy and subtle motion.
+- Rebuilt the World Map (parchment contour strategic map, faction overlays, linked view switching, and AI layout enrichment) and Character Relationship Graph (collision-free labels, neighborhood highlighting, quick search, and relationship evolution timeline).
+- Added HTTP/HTTPS/SOCKS5 model proxy support in the desktop app (with automatic direct access for local/LAN Ollama), shipped native English starter assets and bilingual Demo sample novels, and fixed stale active-run conflicts when upgrading legacy novels to the new Director.
+
+</Update>
+
+<Update label="2026-12-03" description="v0.8.14">
+  - Rename a character across an auto-directed novel: review every old name and ambiguous mention, replace by category or chapter, and view the rename history, resume after an interruption, or roll back. An in-story rename can take effect from a later chapter and keeps existing prose. Rename suggestions from the character assistant open the same flow, and former names stay linked to the same character.
+  - Chapter details in the Director workspace show, read-only, the chapter goals and boundaries the AI will write against. After you change a confirmed chapter's plot goal, summary, core events, or ending state, its task sheet and scene cards are marked for re-sync and must be synced before writing continues.
+  - When a model call fails, common causes such as insufficient balance, exhausted quota, key or permission errors, rate limits, wrong model or address, oversized content, timeouts, and connection failures are explained with next steps. Outline import previews also explain why they failed.
+  - Fixed the backend exiting when an auto-director run is cancelled, books staying stuck in "running" after a service restart, task sheets and scene cards being overwritten while awaiting confirmation, and character candidate confirmation hanging after prose edits.
+</Update>
+
+<Update label="2026-11-27" description="v0.8.13">
+  - Test the embedding model and vector database connections separately in the knowledge base retrieval settings, with the result and response time. Enter a matching key when you change the service address; services that need no key can be tested directly.
+  - When a manuscript must be confirmed before exporting the full book as TXT or chapters as ZIP, the app explains why and offers an **Open final review** shortcut.
+  - If an Ollama connection test or model list refresh cannot reach the service, the app asks you to check that Ollama is running and the API address is correct, and notes that the default local service needs no key.
+  - Revision previews and actual revisions now use the same scope, keeping the existing whole-chapter revision budget.
+  - Outline saves and renames show the specific reason for version conflicts or broken references. When a suggested change is malformed and cannot be repaired automatically, the app shows where validation failed. The outline list also shows the volume and chapter count of each outline.
+</Update>
+
 <Update label="2026-11-22" description="v0.8.12">
 
 - Start a novel from one inspiration star or combine several. Review conflicting ideas, compare two story directions, discuss each one, and keep earlier rounds when requesting alternatives.

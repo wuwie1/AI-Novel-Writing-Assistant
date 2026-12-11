@@ -2,6 +2,7 @@ import { DirectorTaskStateWriter } from "../state";
 import {
   CREATIVE_CARRYOVER_CONTRACT_SCHEMA_VERSION,
   requireAdoptedCreativeCarryoverContract,
+  resolveCreativeCarryoverCloseness,
   serializeCreativeCarryoverContract,
 } from "@ai-novel/shared/types/creativeCarryoverContract";
 import {
@@ -40,6 +41,7 @@ import { writingPlatformProfileService } from "../../../../modules/novel/writing
 import { prisma } from "../../../../db/prisma";
 import { directorIssuePolicyService } from "../issues/DirectorIssuePolicyService";
 import { novelCreateResourceRecommendationService } from "../../NovelCreateResourceRecommendationService";
+import { referenceStyleBindingService } from "../reference";
 
 type WorkflowTaskSnapshot = Awaited<ReturnType<NovelWorkflowService["getTaskByIdWithoutHealing"]>>;
 
@@ -114,6 +116,7 @@ export class NovelDirectorConfirmRuntime {
       expectedCarryoverMode === "continuation"
         ? resolvedInput.continuationBookAnalysisId
         : resolvedInput.referenceBookAnalysisId,
+      resolvedInput.referenceClosenessMode,
     );
     await this.deps.directorRuntime.initializeRun({
       taskId: workflowTask.id,
@@ -197,6 +200,7 @@ export class NovelDirectorConfirmRuntime {
           genreId: directorInput.genreId || directorInput.candidate.productionFoundation?.genre.id,
           primaryStoryModeId: directorInput.primaryStoryModeId || directorInput.candidate.productionFoundation?.primaryStoryMode.id,
           secondaryStoryModeId: directorInput.secondaryStoryModeId || directorInput.candidate.productionFoundation?.secondaryStoryMode?.id,
+          writingLanguage: directorInput.writingLanguage,
           writingMode: directorInput.writingMode,
           projectMode: directorInput.projectMode,
           narrativePov: directorInput.narrativePov,
@@ -238,6 +242,7 @@ export class NovelDirectorConfirmRuntime {
               taskId: workflowTask.id,
               entrypoint: "auto_director",
               stage: "writing_platform_recommend",
+              writingLanguage: resolvedDirectorInput.writingLanguage,
               temperature: 0.25,
             },
             })).output.platform;
@@ -284,6 +289,7 @@ export class NovelDirectorConfirmRuntime {
               primaryStoryModeId: resolvedDirectorInput.primaryStoryModeId,
               secondaryStoryModeId: resolvedDirectorInput.secondaryStoryModeId,
               worldId: resolvedInput.worldId?.trim() || undefined,
+              writingLanguage: resolvedDirectorInput.writingLanguage,
               writingMode: resolvedInput.writingMode,
               projectMode: resolvedInput.projectMode,
               narrativePov: resolvedInput.narrativePov,
@@ -342,6 +348,14 @@ export class NovelDirectorConfirmRuntime {
           await directorIssuePolicyService.saveNovelOverride(createdNovel.id, executionDirectorInput.issuePolicy);
         }
         await this.deps.ensurePrimaryNovelStyleBinding(createdNovel.id, resolvedInput.styleProfileId);
+        if (resolvedInput.referenceBookAnalysisId && resolvedInput.writingMode !== "continuation" && !resolvedInput.styleProfileId) {
+          await referenceStyleBindingService.scheduleOrBindForNovel({
+            novelId: createdNovel.id, referenceBookAnalysisId: resolvedInput.referenceBookAnalysisId,
+            writingMode: resolvedInput.writingMode,
+            closenessMode: adoptedCarryover ? resolveCreativeCarryoverCloseness(adoptedCarryover) : resolvedInput.referenceClosenessMode,
+            provider: executionDirectorInput.provider, model: executionDirectorInput.model,
+          });
+        }
         const directorSession = buildDirectorSessionState({
           runMode,
           phase: "story_macro",

@@ -44,6 +44,7 @@ export interface StyleRewritePromptInput {
   styleContractText: string;
   content: string;
   issuesBlock: string;
+  factContextText?: string;
 }
 
 export interface StyleProfileExtractionPromptInput {
@@ -133,7 +134,7 @@ export const styleDetectionPrompt: PromptAsset<
       ...STYLE_DIAGNOSTIC_RULES,
       "",
       "全局硬规则：",
-      "1. 所有内容必须使用简体中文。",
+      "1. 诊断与建议使用作品所选创作语言（默认简体中文），证据逐字引用原文。",
       "2. 只能基于给定规则和待检测文本进行判断，不得凭空补写不存在的问题。",
       "3. 只有在文本中能找到明确依据时，才可判定为违规。",
       "4. 如果证据不足，不要强行判违规。",
@@ -153,7 +154,7 @@ export const styleDetectionPrompt: PromptAsset<
       "4. 不按词频机械加分；严重度须有原文依据。",
       "",
       "summary 规则：",
-      "1. summary 必须用简洁中文概括这段文本的整体检测结论。",
+      "1. summary 简明概括这段文本的整体检测结论。",
       "2. 要说明主要风险集中在哪一类问题上，例如表达空泛、人物失真、反 AI 风险高、节奏发虚等。",
       "3. 不要泛泛写“存在一些问题”，要指出问题重心。",
       "",
@@ -383,7 +384,7 @@ export const styleRewritePrompt: PromptAsset<StyleRewritePromptInput, ChapterPat
       "",
       "全局硬规则：",
       "1. 只输出局部补丁 JSON：strategy=patch_first、summary、patches、requiresFullRewrite=false。每个 patch 包含 id、targetExcerpt、replacement、reason、issueIds。targetExcerpt 至少六字，逐字摘自原文且唯一、互不重叠。issueIds 必须引用提供的问题编号；无必要修改时 patches=[]。不得输出完整正文。",
-      "2. 所有内容必须使用简体中文。",
+      "2. 新写的替换正文和说明使用作品所选创作语言（默认简体中文），保留原文定位与标识符。",
       "3. 只修 issuesBlock 中获准自动修订的 surface/discourse 问题；不得扩大范围。",
       "4. 不得改变事件事实、事件顺序、人物关系、角色立场、信息先后与核心剧情结果。",
       "5. 不得引入原文没有的新设定、新人物、新冲突或新结论。新增小动作、物件外观、笔迹和布局也属于新增事实，不能为了自然感补造。",
@@ -397,11 +398,11 @@ export const styleRewritePrompt: PromptAsset<StyleRewritePromptInput, ChapterPat
       "5. 自然化不是口语化，不得只在局部加入“很、太、有点、喉咙发紧、手心出汗”等浅层身体反应来伪装自然感。",
       "6. 必须保留原题材的叙事质感，但降低过度工整、华丽、均匀和总结式表达。",
       "7. 结尾只能调整表达，不得新增行动、异常反应、阻力、线索或硬钩子。",
-      "8. 对人物情绪，只能重用原文已有的动作、停顿、视线、对白和选择；没有可用依据时删除空泛判断，不补造行为、感受或现场细节。",
+      "8. 对人物情绪，优先重用原文与【可用事实边界】中已确认的动作、停顿、视线、对白、道具与关系；没有可用依据时直接删去空泛判断，不编造新设定或未出现过的小动作。",
       "",
       "质量要求：",
       "1. 修正后正文必须自然、连贯、可读，不能有明显补丁感。",
-      "2. 不要只做机械同义替换，必须真正修掉违规点。",
+      "2. 不要只做机械同义替换，必须真正修掉违规点（如拆散工整长句、删掉总结升华、把空泛心理转为已有动作或对话）。",
       "3. 不要把原本正常的表达过度改写得发僵或失真。",
       "4. 若多个问题集中在同一段，可做局部重写，但仍需保持原意和原有剧情功能。",
       ...STYLE_REWRITE_DISCIPLINE,
@@ -411,10 +412,15 @@ export const styleRewritePrompt: PromptAsset<StyleRewritePromptInput, ChapterPat
       "2. 是否符合写法规则、角色表达规则和反AI规则。",
       "3. 是否消除了 issuesBlock 中指出的主要问题。",
       "4. 是否没有照抄 suggestion 中的示例句。",
-      "5. 每个替换细节是否有原文依据；例如把账册概括换成页脚铅笔字、指印或折回执动作会虚构事实。无依据时删去概括，不能用新细节占位。",
+      "5. 每个替换细节是否有原文或可用事实边界依据；例如把账册概括换成页脚铅笔字、指印或折回执动作会虚构事实。无依据时删去概括，不能用新细节占位。",
       "6. 是否只输出补丁 JSON，数字、时间、专名、否定和信息先后保持不变。",
     ].join("\n\n")),
     new HumanMessage([
+      ...(input.factContextText?.trim() ? [
+        "【可用事实边界（仅可复用下列已确认人物、状态与场景线索，严禁新增未确认设定）】",
+        input.factContextText.trim(),
+        "",
+      ] : []),
       "原文：",
       input.content,
       "",

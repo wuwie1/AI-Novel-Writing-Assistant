@@ -1,3 +1,5 @@
+import UiText from "@/components/i18n/LocalizedText";
+import { i18n as uiI18n, useTranslation as useUiTranslation, toUiText as uiTextValue } from "@/i18n";
 import { useEffect, useState } from "react";
 import { BellRing } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -29,6 +31,7 @@ function formatPermission(permission: BrowserNotificationPermissionState): strin
 export function AutoDirectorBrowserNotificationSettingsCard(props: {
   onActionResult: (message: string) => void;
 }) {
+  useUiTranslation("settingsPages");
   const { onActionResult } = props;
   const isMacShell = typeof document !== "undefined"
     && document.documentElement.dataset.appShell === "mac";
@@ -95,11 +98,11 @@ export function AutoDirectorBrowserNotificationSettingsCard(props: {
         <div className="flex min-w-0 items-start gap-3">
           <BellRing className="mt-1 h-5 w-5 shrink-0 text-primary" />
           <div className="min-w-0 space-y-1.5">
-            <CardTitle>自动导演暂停提醒</CardTitle>
+            <CardTitle>{uiI18n.t("aiDirectorPauseNotifications", {ns: "settingsPages"})}</CardTitle>
             <CardDescription className={AUTO_DIRECTOR_MOBILE_CLASSES.wrapText}>
               {isMacShell
-                ? "当自动导演等待确认、需要恢复或被校验拦住时，尽量通过系统通知提醒你回到跟进中心。"
-                : "当自动导演等待确认、需要恢复或被校验拦住时，通过浏览器通知提醒你回到跟进中心。"}
+                ? uiI18n.t("systemPauseReminder", {ns: "workspace"})
+                : uiI18n.t("receiveABrowserNotificationWhenTheAiDirectorNeeds", {ns: "settingsPages"})}
             </CardDescription>
           </div>
         </div>
@@ -107,30 +110,30 @@ export function AutoDirectorBrowserNotificationSettingsCard(props: {
       <CardContent className="space-y-4">
         <div className="flex min-w-0 items-center justify-between gap-4 rounded-md border bg-muted/10 p-3">
           <div className="min-w-0 space-y-1">
-            <div className="text-sm font-medium">桌面提醒</div>
+            <div className="text-sm font-medium">{uiI18n.t("desktopNotifications", {ns: "settingsPages"})}</div>
             <div className={`${AUTO_DIRECTOR_MOBILE_CLASSES.wrapText} text-xs text-muted-foreground`}>
               {isMacShell
-                ? "只影响这台电脑上的当前桌面应用。"
-                : "只影响这台电脑上的当前浏览器。"}
+                ? uiI18n.t("desktopAppOnly", {ns: "workspace"})
+                : uiI18n.t("appliesOnlyToThisBrowserOnThisComputer", {ns: "settingsPages"})}
             </div>
           </div>
           <Switch
             checked={enabled && permission === "granted"}
             onCheckedChange={handleToggle}
             disabled={permission === "unsupported" || (isMacShell && permission === "denied")}
-            aria-label="开启或关闭自动导演暂停提醒"
+            aria-label={uiI18n.t("turnAiDirectorPauseNotificationsOnOrOff", {ns: "settingsPages"})}
           />
         </div>
 
         <div className="flex min-w-0 flex-col gap-3 rounded-md border bg-background p-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0 space-y-1">
-            <div className="text-sm font-medium">通知权限：{permissionLabel}</div>
+            <div className="text-sm font-medium"><UiText namespace="settingsPages" messageKey="notificationPermission" values={{permissionLabel: (permissionLabel)}} /></div>
             <div className={`${AUTO_DIRECTOR_MOBILE_CLASSES.wrapText} text-xs text-muted-foreground`}>
               {isMacShell
                 ? permission === "denied" || permission === "unsupported"
-                  ? "当前桌面环境暂无法发送系统通知。暂停事项仍可在「运行记录」和跟进中心查看。"
-                  : "若系统已阻止通知，请在「系统设置 → 通知」中允许本应用。"
-                : "若浏览器已阻止通知，请在地址栏权限设置中允许本网站发送通知。"}
+                  ? uiI18n.t("notificationsUnavailable", {ns: "workspace"})
+                  : uiI18n.t("allowNotifications", {ns: "workspace"})
+                : uiI18n.t("ifNotificationsAreBlockedAllowThisSiteToSend", {ns: "settingsPages"})}
             </div>
           </div>
           {canRequestPermission ? (
@@ -140,7 +143,7 @@ export function AutoDirectorBrowserNotificationSettingsCard(props: {
               className={AUTO_DIRECTOR_MOBILE_CLASSES.fullWidthAction}
               onClick={() => void handleEnable()}
             >
-              {isMacShell ? "授权系统通知" : "授权浏览器通知"}
+              {isMacShell ? uiI18n.t("authorizeNotifications", {ns: "workspace"}) : uiI18n.t("allowBrowserNotifications", {ns: "settingsPages"})}
             </Button>
           ) : null}
         </div>

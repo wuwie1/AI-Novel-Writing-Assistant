@@ -1,3 +1,4 @@
+import { normalizeWritingLanguage } from "@ai-novel/shared/types/novel";
 import { randomUUID } from "node:crypto";
 import type { CreativeCarryoverContract } from "@ai-novel/shared/types/creativeCarryoverContract";
 import type {
@@ -91,6 +92,7 @@ export interface DirectorWorkflowSeedPayload extends Record<string, unknown> {
     completedAt: string;
   } | null;
   creativeCarryoverContract?: CreativeCarryoverContract | null;
+  referenceClosenessMode?: DirectorProjectContextInput["referenceClosenessMode"];
 }
 
 export interface CandidateGenerationContext {
@@ -101,6 +103,7 @@ export interface CandidateGenerationContext {
   feedback?: string;
   request: DirectorProjectContextInput;
   options: LLMOptions;
+  workflowTaskId?: string;
 }
 
 const DIRECTOR_ALL_MUTATING_SCOPES: DirectorLockScope[] = [
@@ -281,6 +284,8 @@ export async function enhanceCandidateTitles(
       selectionMode: "primary",
       brief: buildCandidateTitleBrief(candidate, context, options),
       genreId: context.request.genreId ?? null,
+      writingLanguage: context.request.writingLanguage,
+      taskId: context.workflowTaskId,
       count: 4,
       provider: context.options.provider,
       model: context.options.model,
@@ -327,6 +332,12 @@ export function buildCandidateTitleBrief(
     context.request.readerChannelPreference === "general" ? "读者频道：泛读者" : "",
     context.request.targetAudience?.trim() ? `目标读者：${context.request.targetAudience.trim()}` : "",
     context.request.competingFeel?.trim() ? `对标气质：${context.request.competingFeel.trim()}` : "",
+    context.request.creativeCarryoverContract?.adopted && context.request.creativeCarryoverContract.adaptationFocus?.targetGenreCue?.trim()
+      ? `参考题材赛道：${context.request.creativeCarryoverContract.adaptationFocus.targetGenreCue.trim()}`
+      : "",
+    context.request.creativeCarryoverContract?.adopted && context.request.creativeCarryoverContract.documentTitle?.trim()
+      ? `参考书名气质对标：《${context.request.creativeCarryoverContract.documentTitle.trim()}》（仅对齐书名的凝练度、格局与赛道语感，严禁复用或近义改写原书名）`
+      : "",
     context.request.marketBriefPrompt?.trim() ? `开书市场简报：\n${context.request.marketBriefPrompt.trim()}` : "",
     candidate.toneKeywords.length > 0 ? `气质关键词：${candidate.toneKeywords.join("、")}` : "",
     context.request.title?.trim() ? `用户当前草拟标题：${context.request.title.trim()}` : "",
@@ -506,6 +517,7 @@ export function buildWorkflowSeedPayload(
     secondaryStoryModeId: input.secondaryStoryModeId ?? "",
     worldId: input.worldId ?? "",
     worldSetupMode: input.worldId ? "auto_generate" : input.worldSetupMode ?? "auto_generate",
+    writingLanguage: normalizeWritingLanguage(input.writingLanguage),
     writingMode: input.writingMode ?? "original",
     projectMode: input.projectMode ?? "co_pilot",
     readerChannelPreference: input.readerChannelPreference ?? "ai_judge",
@@ -531,6 +543,7 @@ export function buildWorkflowSeedPayload(
     continuationBookAnalysisSections: input.continuationBookAnalysisSections ?? [],
     referenceBookAnalysisId: input.referenceBookAnalysisId ?? "",
     referenceBookAnalysisSections: input.referenceBookAnalysisSections ?? [],
+    referenceClosenessMode: input.referenceClosenessMode,
   };
   const autoApproval = Object.prototype.hasOwnProperty.call(input, "autoApproval")
     ? normalizeDirectorAutoApprovalConfig(input.autoApproval)
@@ -550,6 +563,7 @@ export function buildWorkflowSeedPayload(
     secondaryStoryModeId: basicForm.secondaryStoryModeId || null,
     worldId: basicForm.worldId || null,
     worldSetupMode: basicForm.worldId ? undefined : basicForm.worldSetupMode,
+    writingLanguage: basicForm.writingLanguage,
     writingMode: basicForm.writingMode,
     projectMode: basicForm.projectMode,
     readerChannelPreference: basicForm.readerChannelPreference,
@@ -582,6 +596,18 @@ export function buildWorkflowSeedPayload(
     userPreferredVolumeCount: basicForm.userPreferredVolumeCount,
     completionProfile,
     idea: input.idea.trim(),
+    ...(input.referenceBookAnalysisId ? {
+      referenceBookAnalysisId: input.referenceBookAnalysisId,
+      referenceBookAnalysisSections: input.referenceBookAnalysisSections,
+      referenceClosenessMode: input.referenceClosenessMode,
+    } : {}),
+    ...(input.continuationBookAnalysisId ? {
+      continuationBookAnalysisId: input.continuationBookAnalysisId,
+      continuationBookAnalysisSections: input.continuationBookAnalysisSections,
+    } : {}),
+    ...(input.creativeCarryoverContract !== undefined
+      ? { creativeCarryoverContract: input.creativeCarryoverContract }
+      : {}),
     basicForm,
     ...extra,
   };
@@ -615,7 +641,7 @@ export function buildDirectorWorkflowSeedPayload(
       id: input.batchId,
       round: input.round,
     },
-    directorInput: input,
+    directorInput: {...input, writingLanguage: normalizeWritingLanguage(input.writingLanguage)},
     ...extra,
     candidateStage: nextCandidateStage,
   });

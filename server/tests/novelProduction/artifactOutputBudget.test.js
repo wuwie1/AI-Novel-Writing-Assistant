@@ -12,6 +12,7 @@ const {buildChapterArtifactLedgerContext} = require('../../dist/services/novel/r
 function extractionService() {
   const {ChapterArtifactDeltaService} = loadRuntimeSource('ChapterArtifactDeltaService.ts', {
     '../state/context/ChapterStateBoundary': {...require('../../dist/services/novel/state/context/ChapterStateBoundary'), readChapterStateSources: async () => []},
+    '@ai-novel/shared/characters': require('@ai-novel/shared/characters'),
     '../characters/forwardAdjustments/chapterFields': {},
     '../../../db/prisma': {prisma: {
       novel: {findUnique: async () => ({title: '药铺'})},
@@ -30,6 +31,7 @@ function extractionService() {
     './artifactSync/ChapterArtifactSyncResult': {},
     './artifactSync/ChapterArtifactContentVersion': {buildChapterArtifactContentHash: value => `hash:${value}`},
     './artifactSync/context': {buildChapterArtifactLedgerContext}, './artifactSync/facts': {},
+    './artifactSync/timelineFromArtifactDelta': {prepareArtifactTimelineInput: async () => ({timelineExtractionEnabled: false, timelineContextText: ''})},
     '../characters/locations': {}, '../characters/appearances': {},
   });
   return new ChapterArtifactDeltaService();

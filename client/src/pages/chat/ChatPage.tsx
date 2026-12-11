@@ -1,4 +1,6 @@
 import { EntityDirectory, useEntityListHost, useRouteFields, useDocumentGuard } from "@/platform";
+import UiText from "@/components/i18n/LocalizedText";
+import { i18n as uiI18n, useTranslation as useUiTranslation, toUiText as uiTextValue } from "@/i18n";
 import { WorkspaceColumns } from "@/components/layout/resizableWorkspace";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -94,13 +96,16 @@ function stepTitle(step: AgentStep): string {
 }
 
 export default function ChatPage() {
+  useUiTranslation("workspace");
   const [route] = useSearchParams();
   return <ChatSessionPage key={route.get("sessionId")}/>;
 }
 
 function ChatSessionPage() {
+  useUiTranslation("workspace");
   const host = useEntityListHost();
   const [, update] = useRouteFields();
+  useUiTranslation("chat");
   const [searchParams, setSearchParams] = useSearchParams();
   const runIdFromUrl = searchParams.get("runId")?.trim() ?? "";
   const novelIdFromUrl = searchParams.get("novelId")?.trim() ?? "";
@@ -491,24 +496,22 @@ function ChatSessionPage() {
     const id = await chatStore.createSession("新对话");
     if (host) update({sessionId: id, runId: null});
   };
-  const directory = <EntityDirectory collection="legacy-chat" title="旧版会话" selection={currentSessionId || null}
+  const directory = <EntityDirectory collection="legacy-chat" title={uiI18n.t("legacyConversations", {ns: "workspace"})} selection={currentSessionId || null}
     rows={chatStore.sessions.map(item => ({id: item.id, label: item.title, description: item.updatedAt}))}
     pending={!chatStore.hydrated} disabled={isStreaming} onSelect={selectSession}
-    tools={<Button disabled={isStreaming} onClick={() => void createSession()}>新建对话</Button>}/>;
-  if (host && requestedSessionId && chatStore.hydrated && !currentSession) return <>{directory}<p>这段对话不可用，请在会话目录选择其他对话。</p></>;
+    tools={<Button disabled={isStreaming} onClick={() => void createSession()}>{uiI18n.t("newConversation", {ns: "chat"})}</Button>}/>;
+  if (host && requestedSessionId && chatStore.hydrated && !currentSession) return <>{directory}<p>{uiI18n.t("unavailableConversation", {ns: "workspace"})}</p></>;
   return (
     <WorkspaceColumns layoutId="chat" className="grid min-h-[70vh] gap-4 lg:workspace-split"
-      left={host ? undefined : { label: "调整会话列表宽度", initial: "240px", min: 144 }}
-      right={{ label: "调整运行详情宽度", initial: "360px", min: 212 }}>
+      left={host ? undefined : { label: uiI18n.t("completion.chatListWidth", { ns: "layout" }), initial: "240px", min: 144 }}
+      right={{ label: uiI18n.t("completion.runDetailsWidth", { ns: "layout" }), initial: "360px", min: 212 }}>
       {directory}
       {!host && <Card>
         <CardHeader>
-          <CardTitle className="text-base">会话列表</CardTitle>
+          <CardTitle className="text-base">{uiI18n.t("sessionList", {ns: "chat"})}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-2">
-          <Button className="w-full" onClick={() => void chatStore.createSession("新对话")}>
-            新建对话
-          </Button>
+          <Button className="w-full" onClick={() => void chatStore.createSession("新对话")}>{uiI18n.t("newConversation", {ns: "chat"})}</Button>
           <div className="space-y-1">
             {chatStore.sessions.map((session) => (
               <button
@@ -521,9 +524,7 @@ function ChatSessionPage() {
               >
                 <div>{session.title}</div>
                 {session.latestRunId ? (
-                  <div className="text-[11px] text-muted-foreground">
-                    运行: {session.latestRunId.slice(0, 8)} · {session.runIds?.length ?? 1}条
-                  </div>
+                  <div className="text-[11px] text-muted-foreground"><UiText namespace="chat" messageKey="runSummary" values={{value1: (session.latestRunId.slice(0, 8)), value2: (session.runIds?.length ?? 1)}} /></div>
                 ) : null}
               </button>
             ))}
@@ -534,7 +535,7 @@ function ChatSessionPage() {
       <Card>
         <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
           <div className="space-y-1">
-            <CardTitle className="text-base">对话消息</CardTitle>
+            <CardTitle className="text-base">{uiI18n.t("conversationMessages", {ns: "chat"})}</CardTitle>
             {headerRunMessage ? (
               <div className="text-xs text-slate-500">{headerRunMessage}</div>
             ) : null}

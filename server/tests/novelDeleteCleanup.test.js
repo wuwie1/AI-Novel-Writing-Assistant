@@ -44,7 +44,11 @@ test("unfinished short stories retain the correct deletion order in every workfl
       // still references them. Deleting the novel directly can use another cascade order.
       assert.throws(() => db.prepare("DELETE FROM NovelWorkflowTask WHERE id = 'workflow'").run(), /FOREIGN KEY constraint failed/);
 
+      const insertSetting = db.prepare("INSERT OR REPLACE INTO AppSetting (key, value, updatedAt) VALUES (?, '{}', CURRENT_TIMESTAMP)");
+      insertSetting.run("novel.reference-style-binding:story");
+      insertSetting.run("novel.reference-style-binding:other");
       await service.deleteNovel("story");
+      assert.deepEqual(db.prepare("SELECT key FROM AppSetting WHERE key LIKE 'novel.reference-style-binding:%' ORDER BY key").all(), [{key: "novel.reference-style-binding:other"}]);
       for (const table of ["NovelWorkflowTask", "NovelIntentVersion", "ShortStoryPlan", "ShortStorySegment", "ShortStoryRevisionJob", "TaskCenterArchive"]) {
         assert.equal(db.prepare(`SELECT count(*) FROM "${table}"`).pluck().get(), 0, table);
       }

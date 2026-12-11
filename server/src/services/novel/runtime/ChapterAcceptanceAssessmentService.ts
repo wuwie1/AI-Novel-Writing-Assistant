@@ -7,8 +7,10 @@ import type {
 import type { LLMProvider } from "@ai-novel/shared/types/llm";
 import { resolveChapterReviewRetryPolicy } from "@ai-novel/shared/types/directorIssue";
 import { directorIssuePolicyService } from "../director/issues/DirectorIssuePolicyService";
+import { addAdaptationProperNounAssessment } from "../director/reference/AdaptationProperNounCheck";
 import { prisma } from "../../../db/prisma";
 import { runStructuredPrompt } from "../../../prompting/core/promptRunner";
+import { resolveNovelWritingLanguage } from "../../../prompting/execution/writingLanguage";
 import { resolvePromptContextBlocksForAsset } from "../../../prompting/context/promptContextResolution";
 import { buildChapterReviewContextBlocks } from "../../../prompting/prompts/novel/chapterLayeredContext";
 import { resolveTargetWordRange } from "../../../prompting/prompts/novel/chapterLayeredContextShared";
@@ -187,19 +189,22 @@ export function normalizeAssessment(
   const score = normalizeScore(reconciled.score);
   const missingObligations = reconciled.missingObligations ?? [];
   const hasHighRisk = reconciled.blockingIssues.some((issue) => issue.severity === "high" || issue.severity === "critical");
-  const hasRepairWork = reconciled.blockingIssues.length > 0
+  const hasActionableBlockingIssue = reconciled.blockingIssues.some((issue) => issue.severity !== "low");
+  const hasActionableRepairWork = hasActionableBlockingIssue
     || reconciled.repairDirectives.length > 0
     || missingObligations.length > 0
     || reconciled.repairability === "patchable_obligation_gap"
     || reconciled.repairability === "rewrite_needed";
   let status: ChapterAcceptanceAssessmentOutput["status"] = reconciled.status;
-  if (status === "accepted" && (hasHighRisk || hasRepairWork)) {
+  if (status === "accepted" && (hasHighRisk || hasActionableRepairWork)) {
+    status = "repairable";
+  } else if (status === "accepted" && reconciled.blockingIssues.length > 0) {
+    status = "continue_with_risk";
+  }
+  if (status === "needs_manual_review" && reconciled !== output && !hasHighRisk && hasActionableRepairWork) {
     status = "repairable";
   }
-  if (status === "needs_manual_review" && reconciled !== output && !hasHighRisk && hasRepairWork) {
-    status = "repairable";
-  }
-  if (status === "repairable" && !hasRepairWork) {
+  if (status === "repairable" && !hasActionableRepairWork) {
     status = "continue_with_risk";
   }
   if (reconciled.repairability === "plan_misalignment") {
@@ -209,7 +214,7 @@ export function normalizeAssessment(
     ? "pause"
     : status === "repairable"
       ? "repair_once"
-      : status === "continue_with_risk" && reconciled.continuePolicy === "pause"
+      : status === "continue_with_risk" && (reconciled.continuePolicy === "pause" || !hasActionableRepairWork)
         ? "continue"
         : reconciled.continuePolicy;
   return {
@@ -286,11 +291,18 @@ export class ChapterAcceptanceAssessmentService {
       evidence: `第 ${finding.line} 行：${finding.excerpt}`,
       fixSuggestion: finding.fixSuggestion,
     }));
-    const normalized = normalizeAssessment({
+    const normalizedAssessment = normalizeAssessment({
       ...controlledAssessment,
       blockingIssues: [...controlledAssessment.blockingIssues, ...proseIssues],
       riskTags: [...controlledAssessment.riskTags, ...proseQuality.findings.map((finding) => finding.code)],
     }, input.content, input.targetWordCount);
+    const sourceNames = input.contextPackage.adaptationForbiddenSourceProperNouns;
+    const normalized = sourceNames?.length ? addAdaptationProperNounAssessment(normalizedAssessment, {
+      content: input.content,
+      sourceNames,
+      writingLanguage: await resolveNovelWritingLanguage({ novelId: input.novelId }),
+      ownedNames: [input.novelTitle, ...input.contextPackage.characterRoster.flatMap(({ name, aliases }) => [name, ...(aliases ?? [])])],
+    }) : normalizedAssessment;
     const score = normalizeScore(normalized.score);
     const issues = normalized.blockingIssues.map((issue) => ({
       severity: issue.severity,

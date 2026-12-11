@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { LLMProvider } from "./llm";
+import type { LLMProvider } from "./llm.js";
 
 export const outlineFeedbackSettingsSchema = z.object({
   mode: z.enum(["chapter", "every_n", "volume", "off"]).default("chapter"),
@@ -8,7 +8,7 @@ export const outlineFeedbackSettingsSchema = z.object({
   model: z.string().min(1).max(200).optional(),
 });
 export type OutlineFeedbackSettings = z.infer<typeof outlineFeedbackSettingsSchema>;
-export const outlineFeedbackAnalyzeSchema = z.object({ chapterId: z.string().min(1), requestKey: z.string().min(1).max(200) });
+export const outlineFeedbackAnalyzeSchema = z.object({ chapterId: z.string().min(1), requestKey: z.string().min(1).max(200).optional() });
 export const outlineFeedbackDecisionSchema = z.object({ operationIds: z.array(z.string().min(1)).min(1).max(12) });
 export const outlineFeedbackOutputSchema = z.object({ operations: z.array(z.object({
   operationId: z.string().min(1).max(100),

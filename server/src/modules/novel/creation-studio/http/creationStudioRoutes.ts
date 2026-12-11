@@ -1,4 +1,6 @@
+import { WRITING_LANGUAGES } from "@ai-novel/shared/types/novel";
 import { BOOK_ANALYSIS_SECTIONS } from "@ai-novel/shared/types/bookAnalysis";
+import { creativeCarryoverClosenessModeSchema } from "@ai-novel/shared/types/creativeCarryoverContract";
 import { Router } from "express";
 import { z } from "zod";
 import type { ApiResponse } from "@ai-novel/shared/types/api";
@@ -22,12 +24,14 @@ const referenceSchema = z.object({
   analysisId: z.string().trim().min(1), documentId: z.string().trim().min(1),
   sectionKeys: z.array(z.enum(BOOK_ANALYSIS_SECTIONS.map((section) => section.key))).min(1).max(8).optional(),
   goal: z.string().trim().min(1).max(4000),
+  closenessMode: creativeCarryoverClosenessModeSchema.optional(),
 }).strict();
 const interpretSchema = z.object({
+  writingLanguage: z.enum(WRITING_LANGUAGES).optional(),
   reference: referenceSchema.optional(),
   idea: z.string().trim().max(12000).optional(),
   preferredNarrativeForm: z.enum(["short_story", "long_novel"]).optional(),
-  targetWordCount: z.number().int().min(3000).max(3_000_000).optional(),
+  targetWordCount: z.number().int().min(1500).max(3_000_000).optional(),
   writingPlatformPreference: writingPlatformPreferenceSchema.optional(),
 }).superRefine((value, context) => {
   if (!value.idea && !value.reference) {
@@ -35,16 +39,18 @@ const interpretSchema = z.object({
   }
 });
 const regenerateSchema = z.object({
+  writingLanguage: z.enum(WRITING_LANGUAGES).optional(),
   reference: referenceSchema.optional(),
   narrativeForm: z.enum(["short_story", "long_novel"]),
-  targetWordCount: z.number().int().min(3000).max(3_000_000),
+  targetWordCount: z.number().int().min(1500).max(3_000_000),
   feedback: z.string().trim().max(4000).optional(),
   writingPlatformPreference: writingPlatformPreferenceSchema.optional(),
 });
 const confirmSchema = z.object({
+  writingLanguage: z.enum(WRITING_LANGUAGES).optional(),
   directionId: z.string().trim().min(1).max(80),
   narrativeForm: z.enum(["short_story", "long_novel"]),
-  targetWordCount: z.number().int().min(3000).max(3_000_000),
+  targetWordCount: z.number().int().min(1500).max(3_000_000),
   idempotencyKey: z.string().trim().min(8).max(160),
   writingPlatform: writingPlatformSchema,
 });
