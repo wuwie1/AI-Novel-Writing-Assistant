@@ -82,13 +82,14 @@ function loadMain(directory) {
     "electron":electron,
     "./runtime/locale":require("../dist/runtime/locale"),
     "./runtime/preferences/onboardingTips":require("../dist/runtime/preferences/onboardingTips"),
+    "./runtime/preferences/windowState":require("../dist/runtime/preferences/windowState"),
     "./runtime/state":require("../dist/runtime/state"),
     "./runtime/paths":{resolveDesktopAppDataDir:()=>directory,resolveDesktopLogsDir:()=>directory,resolveDesktopWindowIcon:()=>"icon.ico",resolveDesktopUpdateChannel:()=>"beta",isPortableDesktopRuntime:()=>false,resolveRendererIndexHtml:()=>"index.html",resolveDesktopRuntimeConfig:()=>({mode:"desktop"})},
     "./runtime/access":{configureDesktopAccessToken:()=>undefined},
     "./runtime/logging":{appendDesktopLog(){},cleanupDesktopLogs(){},logDesktopError:()=>path.join(directory,"中文诊断.log")},
     "./runtime/logBundle":{},
     "./runtime/updater":{initializeDesktopUpdater:()=>({scheduleInitialCheck(){updateSchedules++;}})},
-    "./runtime/server":{resolveDesktopServerPort:async()=>4012,startDesktopServer:async()=>({port:4012,stop:async()=>{}})},
+    "./runtime/server":{resolveServerMode:()=>"managed",resolveDesktopServerPort:async()=>4012,startDesktopServer:async()=>({port:4012,stop:async()=>{}})},
     "./runtime/dataImport":{extractPendingDatabaseImportPath:()=>null,resolveSuggestedLegacyDatabasePath:()=>null,getDesktopDataImportSnapshot:()=>({currentDatabasePath:databasePath,backupDirectory}),importLegacyDatabaseFromPath(){throw Error("Unexpected database import");}},
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,"../dist/main.js"),"utf8"),{

@@ -19,12 +19,18 @@ const windowsSigningLink = firstNonEmpty(
   process.env.AI_NOVEL_WINDOWS_CSC_LINK,
   process.env.AI_NOVEL_WINDOWS_CSC_FILE,
 );
+const macSigningLink = firstNonEmpty(
+  process.env.CSC_LINK,
+  process.env.MAC_CSC_LINK,
+  process.env.AI_NOVEL_MAC_CSC_LINK,
+);
 const allowUnsignedRelease =
   firstNonEmpty(
     process.env.AI_NOVEL_ALLOW_UNSIGNED_RELEASE,
     process.env.AI_NOVEL_ALLOW_UNSIGNED_WINDOWS_RELEASE,
   ).toLowerCase() === "true";
 const hasWindowsSigningMaterial = Boolean(windowsSigningLink);
+const hasMacSigningMaterial = Boolean(macSigningLink);
 const builderIconPath = path.join("builder", "app-icon.ico");
 const isWindowsTarget = process.argv.includes("--win") || (process.platform === "win32" && !process.argv.includes("--mac") && !process.argv.includes("--linux"));
 
@@ -116,9 +122,12 @@ module.exports = {
         AI_NOVEL_DESKTOP_RENDERER_URL: "http://127.0.0.1:15173",
       },
     },
-    // Apple Silicon needs a valid bundle signature even without a Developer ID certificate.
-    identity: "-",
     forceCodeSigning: true,
+    // Without an Apple Developer ID certificate, explicitly ad-hoc sign ("-") so both x64 and arm64
+    // bundles receive a complete Contents/_CodeSignature seal instead of linker-only signatures.
+    identity: hasMacSigningMaterial ? undefined : "-",
+    hardenedRuntime: hasMacSigningMaterial,
+    timestamp: hasMacSigningMaterial ? undefined : "none",
     notarize: false,
     target: [{ target: "dmg", arch: ["x64", "arm64"] }],
     artifactName: `${artifactBasename}-\${version}-mac-\${arch}.\${ext}`,

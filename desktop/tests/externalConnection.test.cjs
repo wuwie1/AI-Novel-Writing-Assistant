@@ -122,9 +122,10 @@ function loadMain({ serverError, rendererError } = {}) {
     "./runtime/updater": { initializeDesktopUpdater: () => ({ scheduleInitialCheck() {} }) },
     "./runtime/logBundle": {},
   };
+  const mainRequire = createRequire(filename);
   const sandbox = {
     exports: {}, __dirname: path.dirname(filename), process: { env, argv: [], platform: "darwin" },
-    require: name => overrides[name] ?? require(name),
+    require: name => overrides[name] ?? mainRequire(name),
   };
   vm.runInNewContext(`${fs.readFileSync(filename, "utf8")}\nglobalThis.failBootstrap = handleBootstrapFailure;`, sandbox, { filename });
   return { events, env, run: async () => { try { await start(); } catch (error) { await sandbox.failBootstrap(error); } } };

@@ -47,21 +47,12 @@
 
 ## 最新更新
 
-### 2026-12-11
-
-#### 新增
-
-- 可以切换中英文界面，并为每部作品单独选择创作语言。
-- 导演台支持在正文中按段反馈、保留人工定稿，并预览角色改名对后续章节的影响。
-- 模型路由可使用服务商默认输出上限，调用记录会显示上限来源。
-
-#### 优化
-
-- 参考开书可把选定的写法、开篇节奏和回报方式带入分卷、章纲与正文。快速成稿预设减少重复规划和审校。
+### 2026-12-13
 
 #### 修复
 
-- 长篇回改、短篇修订和参考开书中断后，可以从已保存的进度继续。
+- AI 对话开书遇到较长的参考方案、故事定位或设定时，会精简超长内容并保存方案，减少重复生成和额度消耗。
+- 开书失败时，当前轮次会显示具体原因，便于调整后重试。
 
 [Mac 源码启动说明](./desktop_mac/README.md) · [查看完整更新历史](docs/releases/release-notes.md) · [角色功能开发计划](docs/plans/character-system-upgrade-plan.md) · [查看已发布的桌面安装包](https://github.com/ExplosiveCoderflome/AI-Novel-Writing-Assistant/releases/latest)
 
@@ -140,8 +131,16 @@ V2 单章默认上限为 **100,000 Tokens**，累计包含该章的生成、检�
 
 | 选择 | 下载文件 | 适合谁 |
 | --- | --- | --- |
-| 安装版 | `Biz-Novel-Studio-<版本>-setup-x64.exe` | 长期使用，按安装向导完成安装 |
-| 便携版 | `Biz-Novel-Studio-<版本>-portable-x64.exe` | 希望从独立目录直接启动 |
+| Windows 安装版 | `Biz-Novel-Studio-<版本>-setup-x64.exe` | 长期使用，按安装向导完成安装 |
+| Windows 便携版 | `Biz-Novel-Studio-<版本>-portable-x64.exe` | 希望从独立目录直接启动 |
+| macOS 安装包 | `Biz-Novel-Studio-<版本>-mac-arm64.dmg` / `mac-x64.dmg` | Apple Silicon（M 系列）选 `arm64`，Intel Mac 选 `x64` |
+| Linux 便携包 | `Biz-Novel-Studio-<版本>-linux-x86_64.AppImage` | Linux 桌面用户直接赋权运行 |
+
+> **macOS 首次启动提示**：当前 macOS 安装包采用完整 ad-hoc 签名，尚未接入 Apple Developer 公证。将 `Biz Novel Studio.app` 拖入「应用程序」后，如系统提示「无法验证开发者」或阻止打开，可在**系统设置 → 隐私与安全性**点击**仍要打开**，或在终端执行一次去隔离命令后再启动：
+>
+> ```bash
+> xattr -dr com.apple.quarantine "/Applications/Biz Novel Studio.app"
+> ```
 
 **[前往最新桌面版下载页 →](https://github.com/ExplosiveCoderflome/AI-Novel-Writing-Assistant/releases/latest)**
 

@@ -6,8 +6,11 @@ const os = require("node:os");
 // Exercise the deployment boundaries without a database connection or a provider.
 const dbModule = require.resolve("../dist/db/prisma");
 const activeChecks = [];
-const db = Object.fromEntries(["directorNextRunControl","directorRunCommand","novelWorkflowTask","generationJob",
-  "novelSideEffectJob","shortStoryRevisionJob"].map(name => [name, {async findFirst(input) {activeChecks.push([name, input]); return null;}}]));
+const db = {
+  ...Object.fromEntries(["directorNextRunControl","directorRunCommand","novelWorkflowTask","generationJob",
+    "novelSideEffectJob","shortStoryRevisionJob"].map(name => [name, {async findFirst(input) {activeChecks.push([name, input]); return null;}}])),
+  appSetting: {async findMany() {return [];}, async findUnique() {return null;}},
+};
 require.cache[dbModule] = {id: dbModule, filename: dbModule, loaded: true, exports: {prisma: db}};
 const config = require("../dist/platform/deployment/demo/config");
 const {demoRequestPolicy} = require("../dist/platform/deployment/demo/http");
@@ -117,16 +120,39 @@ test("chapter finalization saves summary, facts and receipt with no index job", 
   const {RagIndexService} = require("../dist/services/rag/RagIndexService");
   const calls = [];
   const record = name => async () => {calls.push(name);};
-  const tx = {chapter: {update: record("chapter")}, chapterSummary: {upsert: record("summary")},
+  const tx = {chapter: {update: () => assert.fail("fact extraction must preserve the author’s chapter and plan")}, chapterSummary: {upsert: record("summary")},
     novelFactEntry: {findMany: async () => [], create: record("fact")},
     chapterArtifactSyncCheckpoint: {upsert: record("receipt")}, ragIndexJob: {upsert: () => assert.fail("RAG job created")}};
   const result = await createFactsWriter()({tx, context: {content: "正文", run: {progress: {unit: {
     novelId:"book", chapterId:"chapter", order:1}}}}, output: {summary:"摘要", concreteFacts:[{
       text:"主角返回故乡", category:"event"}], stateDeltas:{characterStates:[]}}});
   assert.deepEqual(result, {concreteFactCount:1, ragJobIds:[]});
-  assert.deepEqual(calls, ["chapter","summary","fact","receipt"]);
+  assert.deepEqual(calls, ["summary","fact","receipt"]);
   const index = new RagIndexService({}, {});
   assert.equal(await index.enqueueUpsert("chapter", "chapter"), null);
   assert.equal(await index.enqueueDelete("character", "character"), null);
   await assert.rejects(index.enqueueReindex("all"), /未启用/);
+});
+
+test("demo resolves thinking-off capability from upstream profile URL while keeping physical transport on local gateway", async t => {
+  applyEnv(t);
+  const {resolveLLMClientOptions} = require("../dist/llm/factory");
+
+  process.env.AI_NOVEL_DEMO_PROFILE_BASE_URL = "https://api-inference.modelscope.cn/v1";
+  process.env.AI_NOVEL_DEMO_MODEL = "deepseek-ai/DeepSeek-V4.1-Flash-1017";
+  const modelScopeResolved = await resolveLLMClientOptions("openai", { executionMode: "structured" });
+  assert.equal(modelScopeResolved.baseURL, env.OPENAI_BASE_URL);
+  assert.equal(modelScopeResolved.reasoningEnabled, false);
+  assert.deepEqual(modelScopeResolved.modelKwargs, { enable_thinking: false });
+
+  const modelScopePlain = await resolveLLMClientOptions("openai");
+  assert.equal(modelScopePlain.reasoningEnabled, false);
+  assert.deepEqual(modelScopePlain.modelKwargs, { enable_thinking: false });
+
+  process.env.AI_NOVEL_DEMO_PROFILE_BASE_URL = "https://api.deepseek.com/v1";
+  process.env.AI_NOVEL_DEMO_MODEL = "deepseek-v4.1-flash";
+  const deepSeekResolved = await resolveLLMClientOptions("openai", { executionMode: "structured" });
+  assert.equal(deepSeekResolved.baseURL, env.OPENAI_BASE_URL);
+  assert.equal(deepSeekResolved.reasoningEnabled, false);
+  assert.deepEqual(deepSeekResolved.modelKwargs, { thinking: { type: "disabled" } });
 });

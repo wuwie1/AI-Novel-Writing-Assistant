@@ -1,6 +1,6 @@
 import { assertModelPurpose, usesLocalProxy } from "@ai-novel/shared/utils/modelConnection/index";
 import { AppError } from "../middleware/errorHandler";
-import {demoModelConnection, isDemoSandbox} from "../platform/deployment/demo/config";
+import {demoModelConnection, demoPublicModelProfile, isDemoSandbox} from "../platform/deployment/demo/config";
 import { loadCapability } from "./compatibility";
 import {attachLLMCacheRequestPolicy,resolveCacheCapability} from "../platform/llm/cache";
 import {attachExecutionSignal,assertLlmExecutionConfiguration,attachLlmExecutionPolicy,resolveScopedTaskOutputTokens,shouldUseProviderDefaultOutputLimit,useLegacyStructuredThinking} from "../platform/llm/execution";
@@ -225,6 +225,18 @@ async function resolveProviderSecret(provider: LLMProvider): Promise<ProviderSec
   }
 }
 
+function resolveDemoCapabilityProvider(baseURL: string, fallback: LLMProvider): LLMProvider {
+  let host = "";
+  try { host = new URL(baseURL).hostname.toLowerCase(); } catch { return fallback; }
+  if (/(?:^|\.)api\.deepseek\.com$/.test(host)) return "deepseek";
+  if (/(?:^|\.)dashscope\.aliyuncs\.com$/.test(host)) return "qwen";
+  if (/(?:^|\.)open\.bigmodel\.cn$/.test(host)) return "glm";
+  if (/(?:^|\.)generativelanguage\.googleapis\.com$/.test(host)) return "gemini";
+  if (/(?:^|\.)moonshot\.(?:cn|ai)$/.test(host)) return "kimi";
+  if (/(?:^|\.)api\.x\.ai$/.test(host)) return "grok";
+  return fallback;
+}
+
 export async function resolveLLMClientOptions(
   provider?: LLMProvider,
   rawOptions: LLMOptions = {},
@@ -305,9 +317,14 @@ export async function resolveLLMClientOptions(
     throw new AppError(`未配置 ${providerName} 的 API URL，请到「模型与厂商」补充配置。`, 400, { uiMessage: { key: "errors:providerUrlMissing", params: { provider: providerName } } });
   }
   const authMode = normalizeProviderAuthMode(options.authMode ?? dbSecret?.authMode);
+  let capabilityBaseURL = baseURL;
+  if (demo) {
+    try { capabilityBaseURL = demoPublicModelProfile().baseURL; } catch { capabilityBaseURL = baseURL; }
+  }
+  const capabilityProvider = demo ? resolveDemoCapabilityProvider(capabilityBaseURL, resolvedProvider) : resolvedProvider;
 
-  const capability = await loadCapability({ provider: resolvedProvider, model, baseURL });
-  const temperature = resolveModelTemperature(resolvedProvider, model, resolvedTemperature);
+  const capability = await loadCapability({ provider: capabilityProvider, model, baseURL: capabilityBaseURL });
+  const temperature = resolveModelTemperature(capabilityProvider, model, resolvedTemperature);
   const timeoutMs = normalizeOptionalTimeoutMs(options.timeoutMs);
   const concurrencyLimit = normalizeLimitValue(dbSecret?.concurrencyLimit);
   const requestIntervalMs = normalizeLimitValue(dbSecret?.requestIntervalMs);
@@ -318,14 +335,14 @@ export async function resolveLLMClientOptions(
   const executionMode = options.executionMode ?? "plain";
   const structuredProfile = executionMode === "structured"
     ? resolveStructuredOutputProfile({
-      provider: resolvedProvider,
+      provider: capabilityProvider,
       model,
-      baseURL,
+      baseURL: capabilityBaseURL,
       executionMode,
       requestProtocol,
     })
     : null;
-  const requestedReasoningEnabled = options.reasoningEnabled ?? dbSecret?.reasoningEnabled ?? true;
+  const requestedReasoningEnabled = options.reasoningEnabled ?? (demo ? false : (dbSecret?.reasoningEnabled ?? true));
   const requestedReasoningEffort = options.reasoningEffort ?? dbSecret?.reasoningEffort ?? "high";
   const shouldForceDisableReasoning = Boolean(
     structuredProfile
@@ -357,8 +374,8 @@ export async function resolveLLMClientOptions(
   }
   const baseModelKwargs = options.modelKwargs ?? {};
   const reasoningBehavior = resolveProviderReasoningBehavior({
-    provider: resolvedProvider,
-    baseURL,
+    provider: capabilityProvider,
+    baseURL: capabilityBaseURL,
     model,
     reasoningEnabled,
     reasoningEffort: requestedReasoningEffort,

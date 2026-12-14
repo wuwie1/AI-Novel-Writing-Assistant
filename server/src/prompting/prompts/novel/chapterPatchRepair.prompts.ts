@@ -107,8 +107,8 @@ export const chapterPatchRepairPrompt: PromptAsset<
         "【当前正文】",
         input.chapterContent,
       ].join("\n")),
-      ...(input.modeHint ? [new SystemMessage(`修复重点：${input.modeHint}`)] : []),
       new HumanMessage([
+        ...(input.modeHint ? [`修复重点：${input.modeHint}`, ""] : []),
         instructions,
         "",
         "【问题清单】",
